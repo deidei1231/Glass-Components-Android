@@ -1,0 +1,69 @@
+Reicon icon assets
+Source: https://github.com/dqev/reicon/tree/fe6975391b80c808c25d98b2a21081cf180482f9
+License: MIT (full notice in reicon-MIT.txt)
+Changes: selected SVG geometry converted to Android VectorDrawable; semantic colors and display sizes adjusted.
+
+Upstream credits retained from Reicon README:
+Solar Icons, designed by 480 Design, CC BY 4.0
+https://solar-icons.vercel.app/
+https://creativecommons.org/licenses/by/4.0/
+Zappicon
+https://zappicon.com/
+
+Navigation uses the official paired Outline and Filled drawings; no synthetic filling of outline paths.
+
+Flip camera resource: call_flip.xml
+Upstream icon: video/camera-rotate, Outline (CameraRotate.Outline)
+Pinned source: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/data/icon-data.json
+Official Compose equivalent: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/packages/reicon-compose/library/src/main/kotlin/dev/reicon/CameraRotate.kt
+Source data Git blob SHA1: aea1216adffee78a9ebf4781ca93813759a97fb9
+Source data SHA256: e3990ae542ebdb1e0b9f41f9fff3337cd0be25e0bdad8b4ebe35b176f0ade810
+Conversion: original path geometry retained verbatim; fill/clip rules mapped to VectorDrawable evenOdd and semantic color applied. No manual path drawing.
+VectorDrawable SHA256: 9c5da6b92794a80f845f55bc3d0aa94594bf80eee0763103bbf9661b3fccb19a
+Reicon MIT and the upstream credits above continue to apply.
+
+Directory lock badge resource: directory_lock.xml
+Upstream icon: Lock.Filled (24 x 24)
+Pinned source: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/packages/reicon-compose/library/src/main/kotlin/dev/reicon/Lock.kt
+Source Git blob SHA1: 0c611f1919c389c918a7760d3e6ddcc3d5915906
+Conversion: original path geometry and even-odd fill retained in Android VectorDrawable. Reicon MIT and the upstream credits above apply.
+
+RG190 316 menu assets: keypad_sos=siren.Outline, keypad_language=language.Outline, keypad_diagnostics=bug.Outline, keypad_background=battery-charge.Outline, keypad_device=devices3.Outline, keypad_document=document-text.Outline, keypad_delete=trash.Outline, keypad_share=document-upload.Outline, keypad_permission=shield-check.Outline
+Pinned icon-data.json and SHA256 as above. Original geometry retained; 24dp VectorDrawable, semantic tint only. No new runtime dependency.
+
+Channel switch action: ptt_channel_switch.xml
+Upstream icon: arrows/transfer-h, Outline
+Pinned source: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/data/icon-data.json
+Source data SHA256: e3990ae542ebdb1e0b9f41f9fff3337cd0be25e0bdad8b4ebe35b176f0ade810
+Conversion: both original path geometries and even-odd fill retained verbatim; semantic color follows the host control. Existing Reicon MIT and upstream credits apply.
+
+333: keypad_password_show / keypad_password_hide: Reicon security/eye.Outline and security/eye-off.Outline, unchanged path geometry, upstream fe6975391b80c808c25d98b2a21081cf180482f9/data/icon-data.json. Source and hashes: docs/verification/rg170-password-icons-333.json. Same MIT and upstream attribution above.
+
+334: call_more=ui/more-h.Outline, call_start=call/phone-outgoing.Outline, chat_camera=video/camera.Outline, chat_send_failed=ui/alert-circle.Outline, ui_close=ui/xmark.Outline, record_clock=time/clock-circle.Outline. Same pinned source and attribution. Original paths retained; xmark SVG lines mapped directly to M/L endpoints. Sources and before/after fingerprints: docs/verification/keypad-icons-334.json.
+334 additional shared SOS flip: sos_camera_switch=video/camera-rotate.Outline; original paths/evenOdd retained, white semantic tint for video overlay. Same source/license and fingerprint receipt.
+
+364 shared menu assets: settings_organization=building/building.Outline, settings_display=devices/display.Outline, settings_notices=notifications/bell.Outline, ui_menu=ui/menu.Outline.
+Source: the same pinned icon-data.json and SHA256 above. Original path geometry and fill rules retained at 24 x 24. Reicon MIT and upstream credits apply.
+
+V12 login appearance: v12_theme_sun and v12_theme_moon use Reicon weather/sun.Outline and weather/moon.Outline from the pinned icon-data.json source noted above, preserving path geometry and fill rules.
+
+LAN PTT: lan_wifi.xml uses ui/wifi.Outline from the same pinned icon-data.json and SHA256 above. The four original fill paths were converted verbatim to a 24 x 24 VectorDrawable. Reicon MIT and upstream credits apply.
+
+LAN room QR resource: lan_qr.xml
+Upstream icon: security/qr, Outline
+Pinned source: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/data/icon-data.json
+Source data SHA256: e3990ae542ebdb1e0b9f41f9fff3337cd0be25e0bdad8b4ebe35b176f0ade810
+Conversion: original path geometry and fill rules retained. Reicon MIT and the upstream credits above continue to apply.
+VectorDrawable SHA256 (UTF-8 LF): 05d60e31ad3cc286c234da9491213827aff0292a5362e4a55cbddf47a29c54d5
+
+LAN room join scan action resource: lan_scan.xml
+Upstream icon: newicons/scan, Outline
+Pinned source: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/data/icon-data.json
+Source data SHA256: e3990ae542ebdb1e0b9f41f9fff3337cd0be25e0bdad8b4ebe35b176f0ade810
+Conversion: original path geometry, stroke widths, caps and joins retained. Reicon MIT and the upstream credits above continue to apply.
+VectorDrawable SHA256 (UTF-8 LF): edb6027716814065484c962bc91d8f689ffdfa6b3bd3778d9a048f562f9f649c
+
+Component Lab Liquid Glass demo icons: lg_mail.xml (messages/envelope.Outline), lg_archive.xml (ui/archive-box.Outline), lg_flag.xml (ui/flag.Outline), lg_tag.xml (money/tag.Outline)
+Pinned source: https://github.com/dqev/reicon/blob/fe6975391b80c808c25d98b2a21081cf180482f9/data/icon-data.json
+Source data SHA256: e3990ae542ebdb1e0b9f41f9fff3337cd0be25e0bdad8b4ebe35b176f0ade810
+Conversion: original 24 x 24 path geometry and evenOdd fill rules retained verbatim. Reicon MIT and the upstream credits above continue to apply.
