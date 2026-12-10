@@ -21,9 +21,17 @@ class LiquidGlassButtonGroupAndInputTest {
         val finalR = ExactGlassMenuMath.cornerRadius(1f, currentMinSide = 180f, startR = 20f, endR = 24f)
         assertEquals(24f, finalR, 0.01f)
 
-        assertEquals(0f, ExactGlassMenuMath.triggerLabelAlpha(0.35f), 1e-4f)
-        assertEquals(0f, ExactGlassMenuMath.contentAlpha(0.35f), 1e-4f)
-        assertEquals(1f, ExactGlassMenuMath.contentAlpha(0.95f), 1e-4f)
+        // Trigger icon hides before menu content finishes entering
+        assertEquals(0f, ExactGlassMenuMath.triggerLabelAlpha(0.26f), 1e-4f)
+        assertEquals(0f, ExactGlassMenuMath.contentAlpha(0.20f), 1e-4f)
+        assertEquals(1f, ExactGlassMenuMath.contentAlpha(0.85f), 1e-4f)
+
+        // Default menu spring settles snappily (faster than 0.94s web default)
+        val spring = ExactSpringState(0f, 0f)
+        val omega = ExactGlassMenuMath.openOmega(ExactGlassTempo.DEFAULT.menuOpenPeriod)
+        val zeta = 1f - ExactGlassMenuMath.OPEN_BOUNCE
+        repeat(24) { stepExactSpring(spring, 1f, omega, zeta, 1f / 60f) } // 400ms
+        assertEquals(1f, spring.x, 0.03f)
     }
 
     @Test

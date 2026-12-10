@@ -88,8 +88,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,10 +102,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.PI
 import kotlin.math.abs
@@ -136,20 +141,20 @@ internal enum class ExactGlassTempo(
     val menuClosePeriod: Float,
 ) {
     DEFAULT(
-        swapMs = 380,
+        swapMs = 340,
         swapEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f),
-        letterMs = 400,
+        letterMs = 360,
         letterEasing = EaseOut,
-        menuOpenPeriod = 0.94f,
-        menuClosePeriod = 0.56f,
+        menuOpenPeriod = 0.36f,
+        menuClosePeriod = 0.26f,
     ),
     QUICK(
-        swapMs = 250,
+        swapMs = 220,
         swapEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f),
-        letterMs = 250,
+        letterMs = 220,
         letterEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f),
-        menuOpenPeriod = 0.44f,
-        menuClosePeriod = 0.32f,
+        menuOpenPeriod = 0.24f,
+        menuClosePeriod = 0.18f,
     ),
 }
 
@@ -918,11 +923,11 @@ internal object ExactGlassMenuMath {
     const val ROUND_FROM = 0.35f
     const val ROUND_UNTIL = 0.80f
     const val LABEL_FROM = 0.02f
-    const val LABEL_TO = 0.30f
-    const val CONTENT_FROM = 0.40f
-    const val CONTENT_TO = 0.90f
-    const val OPEN_BOUNCE = 0.18f
-    const val CLOSE_BOUNCE = 0.10f
+    const val LABEL_TO = 0.24f
+    const val CONTENT_FROM = 0.24f
+    const val CONTENT_TO = 0.78f
+    const val OPEN_BOUNCE = 0.14f
+    const val CLOSE_BOUNCE = 0.06f
 
     fun smoothstep(a: Float, b: Float, v: Float): Float {
         val t = ((v - a) / (b - a)).coerceIn(0f, 1f)
@@ -976,13 +981,18 @@ internal fun ExactLiquidGlassMenuButtonGroup(
 ) {
     val dark = glassIsDark
     val density = LocalDensity.current
+    val hostView = LocalView.current
     val scope = rememberCoroutineScope()
     val animate = glassAnimationsEnabled()
     val vibrate = rememberGlassHaptic()
     val config = LocalConfiguration.current
+    val latestEntries by rememberUpdatedState(entries)
 
-    var triggerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var triggerBoundsInWindow by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val hostLoc = remember { IntArray(2) }
+    var triggerScreenRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var popupMounted by remember { mutableStateOf(false) }
+    var popupMeasured by remember { mutableStateOf(false) }
     var targetOpen by remember { mutableStateOf(false) }
 
     val openSpring = remember { ExactSpringState(0f, 0f) }
@@ -990,19 +1000,40 @@ internal fun ExactLiquidGlassMenuButtonGroup(
     var closingContentAlpha by remember { mutableFloatStateOf(1f) }
     var simJob by remember { mutableStateOf<Job?>(null) }
 
+    fun snapshotTriggerScreenRect() {
+        val b = triggerBoundsInWindow ?: return
+        hostView.rootView.getLocationOnScreen(hostLoc)
+        triggerScreenRect = androidx.compose.ui.geometry.Rect(
+            left = hostLoc[0] + b.left,
+            top = hostLoc[1] + b.top,
+            right = hostLoc[0] + b.right,
+            bottom = hostLoc[1] + b.bottom,
+        )
+    }
+
     fun runMorph(opening: Boolean) {
-        targetOpen = opening
         if (opening) {
+            snapshotTriggerScreenRect()
+            if (!popupMounted) {
+                openSpring.x = 0f
+                openSpring.v = 0f
+                openVal = 0f
+                popupMeasured = false
+            }
             popupMounted = true
             closingContentAlpha = 1f
         }
+        targetOpen = opening
         simJob?.cancel()
         simJob = scope.launch {
             if (!animate) {
                 openSpring.x = if (opening) 1f else 0f
                 openSpring.v = 0f
                 openVal = openSpring.x
-                if (!opening) popupMounted = false
+                if (!opening) {
+                    popupMounted = false
+                    popupMeasured = false
+                }
                 return@launch
             }
             var lastNanos = withFrameNanos { it }
@@ -1013,29 +1044,35 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                 lastNanos = now
                 if (!opening) {
                     closeElapsed += dt
-                    closingContentAlpha = (1f - closeElapsed / 0.12f).coerceIn(0f, 1f)
+                    closingContentAlpha = (1f - closeElapsed / 0.09f).coerceIn(0f, 1f)
                 }
                 val period = if (opening) tempo.menuOpenPeriod else tempo.menuClosePeriod
                 val zeta = if (opening) 1f - ExactGlassMenuMath.OPEN_BOUNCE else 1f - ExactGlassMenuMath.CLOSE_BOUNCE
                 val moving = stepExactSpring(openSpring, if (opening) 1f else 0f, ExactGlassMenuMath.openOmega(period), zeta, dt)
-                openVal = openSpring.x.coerceIn(0f, 1.18f)
+                openVal = openSpring.x.coerceIn(0f, 1.16f)
                 if (!moving) {
-                    if (!opening) popupMounted = false
+                    if (!opening) {
+                        popupMounted = false
+                        popupMeasured = false
+                    }
                     break
                 }
             }
         }
     }
 
-    val trigAlpha = if (popupMounted) ExactGlassMenuMath.triggerLabelAlpha(openVal) else 1f
-    val trigBlurDp = if (popupMounted) ((1f - trigAlpha) * 3f).dp else 0.dp
+    val trigAlpha = if (popupMounted && popupMeasured) ExactGlassMenuMath.triggerLabelAlpha(openVal) else 1f
+    val trigBlurDp = if (popupMounted && popupMeasured) ((1f - trigAlpha) * 3f).dp else 0.dp
 
     Box(
         modifier = modifier
-            .onGloballyPositioned { triggerBounds = it.boundsInWindow() }
+            .onGloballyPositioned { coords ->
+                triggerBoundsInWindow = coords.boundsInWindow()
+                if (!popupMounted) snapshotTriggerScreenRect()
+            }
             .graphicsLayer {
-                // While the popup glass has taken over the body, keep layout footprint intact and hide duplicate trigger body
-                alpha = if (popupMounted && openVal > 0.06f) 0f else 1f
+                // Only hide original trigger once the popup glass has measured and started pouring over it!
+                alpha = if (popupMounted && popupMeasured && openVal > 0.02f) 0f else 1f
             },
     ) {
         ExactLiquidGlassButtonGroup(
@@ -1048,7 +1085,7 @@ internal fun ExactLiquidGlassMenuButtonGroup(
             tempo = tempo,
         ) {
             ExactLiquidGlassButtonGroupItem(
-                onClick = { if (!popupMounted) runMorph(true) },
+                onClick = { if (!targetOpen) runMorph(true) },
                 iconRes = iconRes,
                 contentDescriptionText = contentDescriptionText,
                 modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
@@ -1061,82 +1098,110 @@ internal fun ExactLiquidGlassMenuButtonGroup(
     }
 
     if (popupMounted) {
-        val anchor = triggerBounds
-        val screenW = with(density) { config.screenWidthDp.dp.toPx() }
-        val screenH = with(density) { config.screenHeightDp.dp.toPx() }
-        val menuMinW = with(density) { 184.dp.toPx() }
-        val sepCount = entries.count { it.separatorBefore }
-        val rowH = with(density) { 40.dp.toPx() }
-        val padMenu = with(density) { 6.dp.toPx() }
-        val sepH = with(density) { 9.dp.toPx() }
-        val sideOffsetPx = with(density) { 8.dp.toPx() }
-        val menuW = menuMinW
-        val menuH = padMenu * 2f + entries.size * rowH + sepCount * sepH
-
-        val aLeft = anchor?.left ?: (screenW * 0.5f - 20f)
-        val aTop = anchor?.top ?: (screenH * 0.4f)
-        val aW = (anchor?.width ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
-        val aH = (anchor?.height ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
-        val aRight = aLeft + aW
-        val aBottom = aTop + aH
-
-        // Align end (right-aligned with trigger), open below if room, else flip above!
-        val openBelow = (aBottom + sideOffsetPx + menuH + 24f) < screenH
-        val targetRight = aRight.coerceIn(menuW + 12f, (screenW - 12f).coerceAtLeast(menuW + 12f))
-        val targetLeft = (targetRight - menuW).coerceAtLeast(12f)
-        val targetTop = if (openBelow) {
-            aBottom + sideOffsetPx
-        } else {
-            (aTop - sideOffsetPx - menuH).coerceAtLeast(16f)
+        val windowOriginProvider = remember {
+            object : PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: IntRect,
+                    windowSize: IntSize,
+                    layoutDirection: LayoutDirection,
+                    popupContentSize: IntSize,
+                ): IntOffset = IntOffset.Zero
+            }
         }
-        val targetBottom = targetTop + menuH
-
-        val p = openVal
-        val lead = ExactGlassMenuMath.leadProgress(p)
-        val follow = ExactGlassMenuMath.followProgress(p)
-
-        // Asymmetric pour: side where the menu lies runs ahead, opposite side follows
-        val curLeft = aLeft + (targetLeft - aLeft) * lead
-        val curRight = aRight + (targetRight - aRight) * follow
-        val curTop = if (openBelow) {
-            aTop + (targetTop - aTop) * follow
-        } else {
-            aTop + (targetTop - aTop) * lead
-        }
-        val curBottom = if (openBelow) {
-            aBottom + (targetBottom - aBottom) * lead
-        } else {
-            aBottom + (targetBottom - aBottom) * follow
-        }
-
-        val curW = (curRight - curLeft).coerceAtLeast(aW * 0.8f)
-        val curH = (curBottom - curTop).coerceAtLeast(aH * 0.8f)
-        val startR = min(aW, aH) * 0.5f
-        val endR = with(density) { 24.dp.toPx() }
-        val curR = ExactGlassMenuMath.cornerRadius(p, min(curW, curH), startR, endR)
-        val curRDp = with(density) { curR.toDp() }
-        val menuShape = RoundedCornerShape(curRDp)
-
-        val contentAlpha = if (targetOpen) {
-            ExactGlassMenuMath.contentAlpha(p)
-        } else {
-            min(ExactGlassMenuMath.contentAlpha(p), closingContentAlpha)
-        }
-        val contentBlurDp = ((1f - contentAlpha) * 6f).dp
-        val menuAlpha = resolveGlassSurfaceAlpha(if (dark) 0.91f else 0.94f)
-        val menuBgColor = if (dark) Color(0xff1c1e24).copy(alpha = menuAlpha) else Color.White.copy(alpha = menuAlpha)
-        val menuBorderColor = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
-        val itemFg = if (dark) Color.White else Color(0xff171717)
-        val destructiveFg = if (dark) Color(0xfff87171) else Color(0xffdc2626)
 
         Popup(
-            alignment = Alignment.TopStart,
+            popupPositionProvider = windowOriginProvider,
             onDismissRequest = { if (targetOpen) runMorph(false) },
             properties = PopupProperties(focusable = true, clippingEnabled = false),
         ) {
+            val popupView = LocalView.current
+            val popupLoc = remember { IntArray(2) }
+            var popupOriginX by remember { mutableFloatStateOf(0f) }
+            var popupOriginY by remember { mutableFloatStateOf(0f) }
+            var popupCanvasW by remember { mutableFloatStateOf(with(density) { config.screenWidthDp.dp.toPx() }) }
+            var popupCanvasH by remember { mutableFloatStateOf(with(density) { config.screenHeightDp.dp.toPx() }) }
+
+            val anchorScreen = triggerScreenRect
+            val aLeft = ((anchorScreen?.left ?: (popupCanvasW * 0.5f - 20f)) - popupOriginX)
+            val aTop = ((anchorScreen?.top ?: (popupCanvasH * 0.4f)) - popupOriginY)
+            val aW = (anchorScreen?.width ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
+            val aH = (anchorScreen?.height ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
+            val aRight = aLeft + aW
+            val aBottom = aTop + aH
+
+            val maxLabelLen = latestEntries.maxOfOrNull { it.label.length } ?: 8
+            val desiredMenuWDp = (188 + ((maxLabelLen - 6).coerceAtLeast(0) * 8)).coerceIn(188, 248).dp
+            val menuW = with(density) { desiredMenuWDp.toPx() }.coerceAtMost((popupCanvasW - 24f).coerceAtLeast(160f))
+            val sepCount = latestEntries.count { it.separatorBefore }
+            val rowH = with(density) { 40.dp.toPx() }
+            val padMenu = with(density) { 6.dp.toPx() }
+            val sepH = with(density) { 9.dp.toPx() }
+            val sideOffsetPx = with(density) { 6.dp.toPx() }
+            val menuH = padMenu * 2f + latestEntries.size * rowH + sepCount * sepH
+
+            // Align end (right-aligned with trigger), open below if room, else flip cleanly above
+            val openBelow = (aBottom + sideOffsetPx + menuH + 20f) < popupCanvasH
+            val minRight = menuW + 12f
+            val maxRight = (popupCanvasW - 12f).coerceAtLeast(minRight)
+            val targetRight = aRight.coerceIn(minRight, maxRight)
+            val targetLeft = (targetRight - menuW).coerceAtLeast(12f)
+            val targetTop = if (openBelow) {
+                aBottom + sideOffsetPx
+            } else {
+                (aTop - sideOffsetPx - menuH).coerceAtLeast(12f)
+            }
+            val targetBottom = targetTop + menuH
+
+            val p = openVal
+            val lead = ExactGlassMenuMath.leadProgress(p)
+            val follow = ExactGlassMenuMath.followProgress(p)
+
+            // Asymmetric pour: side where the menu lies runs ahead, opposite side follows
+            val curLeft = aLeft + (targetLeft - aLeft) * lead
+            val curRight = aRight + (targetRight - aRight) * follow
+            val curTop = if (openBelow) {
+                aTop + (targetTop - aTop) * follow
+            } else {
+                aTop + (targetTop - aTop) * lead
+            }
+            val curBottom = if (openBelow) {
+                aBottom + (targetBottom - aBottom) * lead
+            } else {
+                aBottom + (targetBottom - aBottom) * follow
+            }
+
+            val curW = (curRight - curLeft).coerceAtLeast(aW * 0.85f)
+            val curH = (curBottom - curTop).coerceAtLeast(aH * 0.85f)
+            val startR = min(aW, aH) * 0.5f
+            val endR = with(density) { 24.dp.toPx() }
+            val curR = ExactGlassMenuMath.cornerRadius(p, min(curW, curH), startR, endR)
+            val curRDp = with(density) { curR.toDp() }
+            val menuShape = RoundedCornerShape(curRDp)
+
+            val contentAlpha = if (targetOpen) {
+                ExactGlassMenuMath.contentAlpha(p)
+            } else {
+                min(ExactGlassMenuMath.contentAlpha(p), closingContentAlpha)
+            }
+            val contentBlurDp = ((1f - contentAlpha) * 6f).dp
+            val menuAlpha = resolveGlassSurfaceAlpha(if (dark) 0.91f else 0.94f)
+            val menuBgColor = if (dark) Color(0xff1c1e24).copy(alpha = menuAlpha) else Color.White.copy(alpha = menuAlpha)
+            val menuBorderColor = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
+            val itemFg = if (dark) Color.White else Color(0xff171717)
+            val destructiveFg = if (dark) Color(0xfff87171) else Color(0xffdc2626)
+
             Box(
                 Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        popupView.rootView.getLocationOnScreen(popupLoc)
+                        val boxInWin = coords.positionInWindow()
+                        popupOriginX = popupLoc[0] + boxInWin.x
+                        popupOriginY = popupLoc[1] + boxInWin.y
+                        popupCanvasW = coords.size.width.toFloat().coerceAtLeast(1f)
+                        popupCanvasH = coords.size.height.toFloat().coerceAtLeast(1f)
+                        if (!popupMeasured) popupMeasured = true
+                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1147,6 +1212,7 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                     Modifier
                         .offset { IntOffset(curLeft.roundToInt(), curTop.roundToInt()) }
                         .size(with(density) { curW.toDp() }, with(density) { curH.toDp() })
+                        .graphicsLayer { alpha = if (popupMeasured) 1f else 0f }
                         .drawWithCache {
                             val w = this.size.width
                             val h = this.size.height
@@ -1173,7 +1239,6 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                                         }
                                     }
                                 }
-                                // Surface frosted glass body with subtle top reflection & hairline border (SURFACE_CARD)
                                 drawRoundRect(menuBgColor, Offset.Zero, Size(w, h), CornerRadius(r, r))
                                 drawRoundRect(
                                     Brush.verticalGradient(
@@ -1201,7 +1266,6 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                             onClick = {},
                         ),
                 ) {
-                    // Trigger ellipsis fading out during early pour (0.02..0.30)
                     if (trigAlpha > 0.01f) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Image(
@@ -1220,7 +1284,6 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                         }
                     }
 
-                    // Staggered menu list (contentFrom 0.40..0.90)
                     if (contentAlpha > 0.01f) {
                         Column(
                             Modifier
@@ -1232,7 +1295,7 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                                     } else Modifier,
                                 ),
                         ) {
-                            entries.forEachIndexed { idx, entry ->
+                            latestEntries.forEachIndexed { idx, entry ->
                                 if (entry.separatorBefore) {
                                     Box(
                                         Modifier
@@ -1242,7 +1305,7 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                                             .background(itemFg.copy(alpha = 0.15f)),
                                     )
                                 }
-                                val itemStagger = ((contentAlpha - idx * 0.06f) / 0.72f).coerceIn(0f, 1f)
+                                val itemStagger = ((contentAlpha - idx * 0.05f) / 0.78f).coerceIn(0f, 1f)
                                 val rowInteraction = remember { MutableInteractionSource() }
                                 val rowPressed by rowInteraction.collectIsPressedAsState()
                                 val rowFg = if (entry.destructive) destructiveFg else itemFg
