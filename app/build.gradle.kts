@@ -17,8 +17,8 @@ android {
         applicationId = "com.glasscomponents.android"
         minSdk = 27
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("glass.versionCode").getOrElse("2").toInt()
+        versionName = providers.gradleProperty("glass.versionName").getOrElse("0.1.1")
     }
 
     buildTypes {

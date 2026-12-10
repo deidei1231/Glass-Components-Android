@@ -163,7 +163,7 @@ internal fun ExactLiquidGlassButton(
     modifier: Modifier = Modifier,
     material: LiquidGlassMaterial = LiquidGlassMaterial.CLEAR,
     size: ExactGlassButtonSize = ExactGlassButtonSize.MD,
-    tint: Float = 0.6f,
+    tint: Float = 0f,
     tintedColor: Color = Color(0xff0ea5e9),
     tintedContentColor: Color = Color.White,
     cornerRadius: Dp? = null,

@@ -307,7 +307,7 @@ internal fun ExactLiquidGlassButtonGroup(
     orientation: ExactGlassButtonGroupOrientation = ExactGlassButtonGroupOrientation.HORIZONTAL,
     size: ExactGlassButtonGroupSize = ExactGlassButtonGroupSize.MD,
     material: LiquidGlassMaterial = LiquidGlassMaterial.TINTED,
-    tint: Float = 0.6f,
+    tint: Float = 0f,
     tintedColor: Color = Color.White,
     tintedContentColor: Color = Color(0xff171717),
     cornerRadius: Dp? = null,
@@ -973,7 +973,7 @@ internal fun ExactLiquidGlassMenuButtonGroup(
     modifier: Modifier = Modifier,
     size: ExactGlassButtonGroupSize = ExactGlassButtonGroupSize.MD,
     material: LiquidGlassMaterial = LiquidGlassMaterial.TINTED,
-    tint: Float = 0.6f,
+    tint: Float = 0f,
     tintedColor: Color = Color.White,
     tintedContentColor: Color = Color(0xff171717),
     disabled: Boolean = false,
@@ -1069,285 +1069,289 @@ internal fun ExactLiquidGlassMenuButtonGroup(
             .onGloballyPositioned { coords ->
                 triggerBoundsInWindow = coords.boundsInWindow()
                 if (!popupMounted) snapshotTriggerScreenRect()
-            }
-            .graphicsLayer {
+            },
+    ) {
+        Box(
+            Modifier.graphicsLayer {
                 // Only hide original trigger once the popup glass has measured and started pouring over it!
                 alpha = if (popupMounted && popupMeasured && openVal > 0.02f) 0f else 1f
             },
-    ) {
-        ExactLiquidGlassButtonGroup(
-            size = size,
-            material = material,
-            tint = tint,
-            tintedColor = tintedColor,
-            tintedContentColor = tintedContentColor,
-            disabled = disabled,
-            tempo = tempo,
         ) {
-            ExactLiquidGlassButtonGroupItem(
-                onClick = { if (!targetOpen) runMorph(true) },
-                iconRes = iconRes,
-                contentDescriptionText = contentDescriptionText,
-                modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
-                    Modifier.blur(trigBlurDp).graphicsLayer { alpha = trigAlpha }
-                } else {
-                    Modifier.graphicsLayer { alpha = trigAlpha }
-                },
-            )
-        }
-    }
-
-    if (popupMounted) {
-        val windowOriginProvider = remember {
-            object : PopupPositionProvider {
-                override fun calculatePosition(
-                    anchorBounds: IntRect,
-                    windowSize: IntSize,
-                    layoutDirection: LayoutDirection,
-                    popupContentSize: IntSize,
-                ): IntOffset = IntOffset.Zero
-            }
-        }
-
-        Popup(
-            popupPositionProvider = windowOriginProvider,
-            onDismissRequest = { if (targetOpen) runMorph(false) },
-            properties = PopupProperties(focusable = true, clippingEnabled = false),
-        ) {
-            val popupView = LocalView.current
-            val popupLoc = remember { IntArray(2) }
-            var popupOriginX by remember { mutableFloatStateOf(0f) }
-            var popupOriginY by remember { mutableFloatStateOf(0f) }
-            var popupCanvasW by remember { mutableFloatStateOf(with(density) { config.screenWidthDp.dp.toPx() }) }
-            var popupCanvasH by remember { mutableFloatStateOf(with(density) { config.screenHeightDp.dp.toPx() }) }
-
-            val anchorScreen = triggerScreenRect
-            val aLeft = ((anchorScreen?.left ?: (popupCanvasW * 0.5f - 20f)) - popupOriginX)
-            val aTop = ((anchorScreen?.top ?: (popupCanvasH * 0.4f)) - popupOriginY)
-            val aW = (anchorScreen?.width ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
-            val aH = (anchorScreen?.height ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
-            val aRight = aLeft + aW
-            val aBottom = aTop + aH
-
-            val maxLabelLen = latestEntries.maxOfOrNull { it.label.length } ?: 8
-            val desiredMenuWDp = (188 + ((maxLabelLen - 6).coerceAtLeast(0) * 8)).coerceIn(188, 248).dp
-            val menuW = with(density) { desiredMenuWDp.toPx() }.coerceAtMost((popupCanvasW - 24f).coerceAtLeast(160f))
-            val sepCount = latestEntries.count { it.separatorBefore }
-            val rowH = with(density) { 40.dp.toPx() }
-            val padMenu = with(density) { 6.dp.toPx() }
-            val sepH = with(density) { 9.dp.toPx() }
-            val sideOffsetPx = with(density) { 6.dp.toPx() }
-            val menuH = padMenu * 2f + latestEntries.size * rowH + sepCount * sepH
-
-            // Align end (right-aligned with trigger), open below if room, else flip cleanly above
-            val openBelow = (aBottom + sideOffsetPx + menuH + 20f) < popupCanvasH
-            val minRight = menuW + 12f
-            val maxRight = (popupCanvasW - 12f).coerceAtLeast(minRight)
-            val targetRight = aRight.coerceIn(minRight, maxRight)
-            val targetLeft = (targetRight - menuW).coerceAtLeast(12f)
-            val targetTop = if (openBelow) {
-                aBottom + sideOffsetPx
-            } else {
-                (aTop - sideOffsetPx - menuH).coerceAtLeast(12f)
-            }
-            val targetBottom = targetTop + menuH
-
-            val p = openVal
-            val lead = ExactGlassMenuMath.leadProgress(p)
-            val follow = ExactGlassMenuMath.followProgress(p)
-
-            // Asymmetric pour: side where the menu lies runs ahead, opposite side follows
-            val curLeft = aLeft + (targetLeft - aLeft) * lead
-            val curRight = aRight + (targetRight - aRight) * follow
-            val curTop = if (openBelow) {
-                aTop + (targetTop - aTop) * follow
-            } else {
-                aTop + (targetTop - aTop) * lead
-            }
-            val curBottom = if (openBelow) {
-                aBottom + (targetBottom - aBottom) * lead
-            } else {
-                aBottom + (targetBottom - aBottom) * follow
-            }
-
-            val curW = (curRight - curLeft).coerceAtLeast(aW * 0.85f)
-            val curH = (curBottom - curTop).coerceAtLeast(aH * 0.85f)
-            val startR = min(aW, aH) * 0.5f
-            val endR = with(density) { 24.dp.toPx() }
-            val curR = ExactGlassMenuMath.cornerRadius(p, min(curW, curH), startR, endR)
-            val curRDp = with(density) { curR.toDp() }
-            val menuShape = RoundedCornerShape(curRDp)
-
-            val contentAlpha = if (targetOpen) {
-                ExactGlassMenuMath.contentAlpha(p)
-            } else {
-                min(ExactGlassMenuMath.contentAlpha(p), closingContentAlpha)
-            }
-            val contentBlurDp = ((1f - contentAlpha) * 6f).dp
-            val menuAlpha = resolveGlassSurfaceAlpha(if (dark) 0.91f else 0.94f)
-            val menuBgColor = if (dark) Color(0xff1c1e24).copy(alpha = menuAlpha) else Color.White.copy(alpha = menuAlpha)
-            val menuBorderColor = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
-            val itemFg = if (dark) Color.White else Color(0xff171717)
-            val destructiveFg = if (dark) Color(0xfff87171) else Color(0xffdc2626)
-
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { coords ->
-                        popupView.rootView.getLocationOnScreen(popupLoc)
-                        val boxInWin = coords.positionInWindow()
-                        popupOriginX = popupLoc[0] + boxInWin.x
-                        popupOriginY = popupLoc[1] + boxInWin.y
-                        popupCanvasW = coords.size.width.toFloat().coerceAtLeast(1f)
-                        popupCanvasH = coords.size.height.toFloat().coerceAtLeast(1f)
-                        if (!popupMeasured) popupMeasured = true
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { if (targetOpen) runMorph(false) },
-                    ),
+            ExactLiquidGlassButtonGroup(
+                size = size,
+                material = material,
+                tint = tint,
+                tintedColor = tintedColor,
+                tintedContentColor = tintedContentColor,
+                disabled = disabled,
+                tempo = tempo,
             ) {
+                ExactLiquidGlassButtonGroupItem(
+                    onClick = { if (!targetOpen) runMorph(true) },
+                    iconRes = iconRes,
+                    contentDescriptionText = contentDescriptionText,
+                    modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
+                        Modifier.blur(trigBlurDp).graphicsLayer { alpha = trigAlpha }
+                    } else {
+                        Modifier.graphicsLayer { alpha = trigAlpha }
+                    },
+                )
+            }
+        }
+
+        // Keep Popup INSIDE the single root Box so parent Row/spacedBy never sees a 2nd child and siblings NEVER shift!
+        if (popupMounted) {
+            val windowOriginProvider = remember {
+                object : PopupPositionProvider {
+                    override fun calculatePosition(
+                        anchorBounds: IntRect,
+                        windowSize: IntSize,
+                        layoutDirection: LayoutDirection,
+                        popupContentSize: IntSize,
+                    ): IntOffset = IntOffset.Zero
+                }
+            }
+
+            Popup(
+                popupPositionProvider = windowOriginProvider,
+                onDismissRequest = { if (targetOpen) runMorph(false) },
+                properties = PopupProperties(focusable = true, clippingEnabled = false),
+            ) {
+                val popupView = LocalView.current
+                val popupLoc = remember { IntArray(2) }
+                var popupOriginX by remember { mutableFloatStateOf(0f) }
+                var popupOriginY by remember { mutableFloatStateOf(0f) }
+                var popupCanvasW by remember { mutableFloatStateOf(with(density) { config.screenWidthDp.dp.toPx() }) }
+                var popupCanvasH by remember { mutableFloatStateOf(with(density) { config.screenHeightDp.dp.toPx() }) }
+
+                val anchorScreen = triggerScreenRect
+                val aLeft = ((anchorScreen?.left ?: (popupCanvasW * 0.5f - 20f)) - popupOriginX)
+                val aTop = ((anchorScreen?.top ?: (popupCanvasH * 0.4f)) - popupOriginY)
+                val aW = (anchorScreen?.width ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
+                val aH = (anchorScreen?.height ?: with(density) { 40.dp.toPx() }).coerceAtLeast(24f)
+                val aRight = aLeft + aW
+                val aBottom = aTop + aH
+
+                val maxLabelLen = latestEntries.maxOfOrNull { it.label.length } ?: 8
+                val desiredMenuWDp = (188 + ((maxLabelLen - 6).coerceAtLeast(0) * 8)).coerceIn(188, 248).dp
+                val menuW = with(density) { desiredMenuWDp.toPx() }.coerceAtMost((popupCanvasW - 24f).coerceAtLeast(160f))
+                val sepCount = latestEntries.count { it.separatorBefore }
+                val rowH = with(density) { 40.dp.toPx() }
+                val padMenu = with(density) { 6.dp.toPx() }
+                val sepH = with(density) { 9.dp.toPx() }
+                val sideOffsetPx = with(density) { 6.dp.toPx() }
+                val menuH = padMenu * 2f + latestEntries.size * rowH + sepCount * sepH
+
+                // Always open downward below trigger by default; only flip upward when space below is insufficient
+                val spaceBelow = popupCanvasH - (aBottom + sideOffsetPx)
+                val openBelow = spaceBelow >= (menuH + 16f) || spaceBelow >= aTop
+                val minRight = menuW + 12f
+                val maxRight = (popupCanvasW - 12f).coerceAtLeast(minRight)
+                val targetRight = aRight.coerceIn(minRight, maxRight)
+                val targetLeft = (targetRight - menuW).coerceAtLeast(12f)
+                val targetTop = if (openBelow) {
+                    (aBottom + sideOffsetPx).coerceAtMost((popupCanvasH - menuH - 12f).coerceAtLeast(12f))
+                } else {
+                    (aTop - sideOffsetPx - menuH).coerceAtLeast(12f)
+                }
+                val targetBottom = targetTop + menuH
+
+                val p = openVal
+                val lead = ExactGlassMenuMath.leadProgress(p)
+                val follow = ExactGlassMenuMath.followProgress(p)
+
+                val curLeft = aLeft + (targetLeft - aLeft) * lead
+                val curRight = aRight + (targetRight - aRight) * follow
+                val curTop = if (openBelow) {
+                    aTop + (targetTop - aTop) * follow
+                } else {
+                    aTop + (targetTop - aTop) * lead
+                }
+                val curBottom = if (openBelow) {
+                    aBottom + (targetBottom - aBottom) * lead
+                } else {
+                    aBottom + (targetBottom - aBottom) * follow
+                }
+
+                val curW = (curRight - curLeft).coerceAtLeast(aW * 0.85f)
+                val curH = (curBottom - curTop).coerceAtLeast(aH * 0.85f)
+                val startR = min(aW, aH) * 0.5f
+                val endR = with(density) { 24.dp.toPx() }
+                val curR = ExactGlassMenuMath.cornerRadius(p, min(curW, curH), startR, endR)
+                val curRDp = with(density) { curR.toDp() }
+                val menuShape = RoundedCornerShape(curRDp)
+
+                val contentAlpha = if (targetOpen) {
+                    ExactGlassMenuMath.contentAlpha(p)
+                } else {
+                    min(ExactGlassMenuMath.contentAlpha(p), closingContentAlpha)
+                }
+                val contentBlurDp = ((1f - contentAlpha) * 6f).dp
+                val menuAlpha = resolveGlassSurfaceAlpha(if (dark) 0.91f else 0.94f)
+                val menuBgColor = if (dark) Color(0xff1c1e24).copy(alpha = menuAlpha) else Color.White.copy(alpha = menuAlpha)
+                val menuBorderColor = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
+                val itemFg = if (dark) Color.White else Color(0xff171717)
+                val destructiveFg = if (dark) Color(0xfff87171) else Color(0xffdc2626)
+
                 Box(
                     Modifier
-                        .offset { IntOffset(curLeft.roundToInt(), curTop.roundToInt()) }
-                        .size(with(density) { curW.toDp() }, with(density) { curH.toDp() })
-                        .graphicsLayer { alpha = if (popupMeasured) 1f else 0f }
-                        .drawWithCache {
-                            val w = this.size.width
-                            val h = this.size.height
-                            val r = curR.coerceAtMost(min(w, h) * 0.5f)
-                            val outline = menuShape.createOutline(this.size, layoutDirection, this)
-                            val mask = outlineToPath(outline)
-                            val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                            val farPaint = if (useBlur) Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                color = Color.Black.copy(alpha = if (dark) 0.34f else 0.105f).toArgb()
-                                maskFilter = BlurMaskFilter(24.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                            } else null
-                            val nearPaint = if (useBlur) Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                color = Color.Black.copy(alpha = if (dark) 0.18f else 0.045f).toArgb()
-                                maskFilter = BlurMaskFilter(7.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                            } else null
-                            val farDy = 12.dp.toPx()
-                            val nearDy = 3.dp.toPx()
-                            onDrawBehind {
-                                clipPath(mask, ClipOp.Difference) {
-                                    if (farPaint != null && nearPaint != null) {
-                                        drawIntoCanvas { c ->
-                                            c.nativeCanvas.drawRoundRect(2f, farDy, w - 2f, h + farDy, r, r, farPaint)
-                                            c.nativeCanvas.drawRoundRect(1f, nearDy, w - 1f, h + nearDy, r, r, nearPaint)
-                                        }
-                                    }
-                                }
-                                drawRoundRect(menuBgColor, Offset.Zero, Size(w, h), CornerRadius(r, r))
-                                drawRoundRect(
-                                    Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = if (dark) 0.10f else 0.45f),
-                                        0.35f to Color.Transparent,
-                                        1f to Color(0xfffff2e4).copy(alpha = if (dark) 0.03f else 0.08f),
-                                    ),
-                                    Offset.Zero,
-                                    Size(w, h),
-                                    CornerRadius(r, r),
-                                )
-                                drawRoundRect(
-                                    menuBorderColor,
-                                    Offset(0.5f, 0.5f),
-                                    Size(w - 1f, h - 1f),
-                                    CornerRadius(r, r),
-                                    style = Stroke(0.8.dp.toPx()),
-                                )
-                            }
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            popupView.rootView.getLocationOnScreen(popupLoc)
+                            val boxInWin = coords.positionInWindow()
+                            popupOriginX = popupLoc[0] + boxInWin.x
+                            popupOriginY = popupLoc[1] + boxInWin.y
+                            popupCanvasW = coords.size.width.toFloat().coerceAtLeast(1f)
+                            popupCanvasH = coords.size.height.toFloat().coerceAtLeast(1f)
+                            if (!popupMeasured) popupMeasured = true
                         }
-                        .clip(menuShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = {},
+                            onClick = { if (targetOpen) runMorph(false) },
                         ),
                 ) {
-                    if (trigAlpha > 0.01f) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Image(
-                                painter = painterResource(iconRes),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(size.iconSize)
-                                    .then(
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
-                                            Modifier.blur(trigBlurDp)
-                                        } else Modifier,
+                    Box(
+                        Modifier
+                            .offset { IntOffset(curLeft.roundToInt(), curTop.roundToInt()) }
+                            .size(with(density) { curW.toDp() }, with(density) { curH.toDp() })
+                            .graphicsLayer { alpha = if (popupMeasured) 1f else 0f }
+                            .drawWithCache {
+                                val w = this.size.width
+                                val h = this.size.height
+                                val r = curR.coerceAtMost(min(w, h) * 0.5f)
+                                val outline = menuShape.createOutline(this.size, layoutDirection, this)
+                                val mask = outlineToPath(outline)
+                                val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                                val farPaint = if (useBlur) Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = Color.Black.copy(alpha = if (dark) 0.34f else 0.105f).toArgb()
+                                    maskFilter = BlurMaskFilter(24.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                                } else null
+                                val nearPaint = if (useBlur) Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = Color.Black.copy(alpha = if (dark) 0.18f else 0.045f).toArgb()
+                                    maskFilter = BlurMaskFilter(7.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                                } else null
+                                val farDy = 12.dp.toPx()
+                                val nearDy = 3.dp.toPx()
+                                onDrawBehind {
+                                    clipPath(mask, ClipOp.Difference) {
+                                        if (farPaint != null && nearPaint != null) {
+                                            drawIntoCanvas { c ->
+                                                c.nativeCanvas.drawRoundRect(2f, farDy, w - 2f, h + farDy, r, r, farPaint)
+                                                c.nativeCanvas.drawRoundRect(1f, nearDy, w - 1f, h + nearDy, r, r, nearPaint)
+                                            }
+                                        }
+                                    }
+                                    drawRoundRect(menuBgColor, Offset.Zero, Size(w, h), CornerRadius(r, r))
+                                    drawRoundRect(
+                                        Brush.verticalGradient(
+                                            0f to Color.White.copy(alpha = if (dark) 0.10f else 0.45f),
+                                            0.35f to Color.Transparent,
+                                            1f to Color(0xfffff2e4).copy(alpha = if (dark) 0.03f else 0.08f),
+                                        ),
+                                        Offset.Zero,
+                                        Size(w, h),
+                                        CornerRadius(r, r),
                                     )
-                                    .graphicsLayer { alpha = trigAlpha },
-                                colorFilter = ColorFilter.tint(tintedContentColor),
-                            )
-                        }
-                    }
-
-                    if (contentAlpha > 0.01f) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(6.dp)
-                                .then(
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentBlurDp.value > 0.25f) {
-                                        Modifier.blur(contentBlurDp)
-                                    } else Modifier,
-                                ),
-                        ) {
-                            latestEntries.forEachIndexed { idx, entry ->
-                                if (entry.separatorBefore) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                                            .height(1.dp)
-                                            .background(itemFg.copy(alpha = 0.15f)),
+                                    drawRoundRect(
+                                        menuBorderColor,
+                                        Offset(0.5f, 0.5f),
+                                        Size(w - 1f, h - 1f),
+                                        CornerRadius(r, r),
+                                        style = Stroke(0.8.dp.toPx()),
                                     )
                                 }
-                                val itemStagger = ((contentAlpha - idx * 0.05f) / 0.78f).coerceIn(0f, 1f)
-                                val rowInteraction = remember { MutableInteractionSource() }
-                                val rowPressed by rowInteraction.collectIsPressedAsState()
-                                val rowFg = if (entry.destructive) destructiveFg else itemFg
-                                Row(
+                            }
+                            .clip(menuShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {},
+                            ),
+                    ) {
+                        if (trigAlpha > 0.01f) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Image(
+                                    painter = painterResource(iconRes),
+                                    contentDescription = null,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(40.dp)
-                                        .graphicsLayer {
-                                            alpha = itemStagger
-                                            translationY = (1f - itemStagger) * with(density) { 6.dp.toPx() }
-                                        }
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(if (rowPressed) itemFg.copy(alpha = 0.10f) else Color.Transparent)
-                                        .clickable(
-                                            interactionSource = rowInteraction,
-                                            indication = null,
-                                            onClick = {
-                                                vibrate()
-                                                entry.onSelect()
-                                                runMorph(false)
-                                            },
+                                        .size(size.iconSize)
+                                        .then(
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
+                                                Modifier.blur(trigBlurDp)
+                                            } else Modifier,
                                         )
-                                        .padding(horizontal = 14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (entry.iconRes != null) {
-                                        Image(
-                                            painter = painterResource(entry.iconRes),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                            colorFilter = ColorFilter.tint(rowFg),
+                                        .graphicsLayer { alpha = trigAlpha },
+                                    colorFilter = ColorFilter.tint(if (material == LiquidGlassMaterial.CLEAR) GlassInk else tintedContentColor),
+                                )
+                            }
+                        }
+
+                        if (contentAlpha > 0.01f) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(6.dp)
+                                    .then(
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentBlurDp.value > 0.25f) {
+                                            Modifier.blur(contentBlurDp)
+                                        } else Modifier,
+                                    ),
+                            ) {
+                                latestEntries.forEachIndexed { idx, entry ->
+                                    if (entry.separatorBefore) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                                .height(1.dp)
+                                                .background(itemFg.copy(alpha = 0.15f)),
                                         )
                                     }
-                                    Text(
-                                        text = entry.label,
-                                        color = rowFg,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    val itemStagger = ((contentAlpha - idx * 0.05f) / 0.78f).coerceIn(0f, 1f)
+                                    val rowInteraction = remember { MutableInteractionSource() }
+                                    val rowPressed by rowInteraction.collectIsPressedAsState()
+                                    val rowFg = if (entry.destructive) destructiveFg else itemFg
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp)
+                                            .graphicsLayer {
+                                                alpha = itemStagger
+                                                translationY = (1f - itemStagger) * with(density) { 6.dp.toPx() }
+                                            }
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (rowPressed) itemFg.copy(alpha = 0.10f) else Color.Transparent)
+                                            .clickable(
+                                                interactionSource = rowInteraction,
+                                                indication = null,
+                                                onClick = {
+                                                    vibrate()
+                                                    entry.onSelect()
+                                                    runMorph(false)
+                                                },
+                                            )
+                                            .padding(horizontal = 14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (entry.iconRes != null) {
+                                            Image(
+                                                painter = painterResource(entry.iconRes),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                colorFilter = ColorFilter.tint(rowFg),
+                                            )
+                                        }
+                                        Text(
+                                            text = entry.label,
+                                            color = rowFg,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

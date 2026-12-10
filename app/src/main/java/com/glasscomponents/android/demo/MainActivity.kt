@@ -178,7 +178,7 @@ internal fun LabStack(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-private val showcaseBackdrops = listOf("流动光斑", "几何网格", "地图纹理", "纯净画布")
+private val showcaseBackdrops = listOf("纯净画布", "流动光斑", "几何网格", "地图纹理")
 private val panelEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 @Composable
@@ -192,7 +192,7 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
     var query by rememberSaveable { mutableStateOf("") }
 
     var dark by rememberSaveable { mutableStateOf(preferences.getBoolean("dark", false)) }
-    var backdropIndex by rememberSaveable { mutableIntStateOf(preferences.getInt("backdrop", 0).coerceIn(showcaseBackdrops.indices)) }
+    var backdropIndex by rememberSaveable { mutableIntStateOf(preferences.getInt("backdrop_v2", 0).coerceIn(showcaseBackdrops.indices)) }
     var transparency by rememberSaveable { mutableFloatStateOf(preferences.getFloat("glass_transparency", 0.65f).coerceIn(0f, 1f)) }
     var customTransparency by rememberSaveable { mutableStateOf(preferences.getBoolean("glass_custom_transparency", false)) }
     var fontScale by rememberSaveable { mutableFloatStateOf(preferences.getFloat("font", 1f).coerceIn(0.85f, 1.5f)) }
@@ -219,7 +219,7 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
 
     fun setBackdrop(next: Int) {
         backdropIndex = next.coerceIn(showcaseBackdrops.indices)
-        preferences.edit().putInt("backdrop", backdropIndex).apply()
+        preferences.edit().putInt("backdrop_v2", backdropIndex).apply()
     }
 
     fun setCustomTransparency(value: Float) {
@@ -556,7 +556,7 @@ private fun HomeTopHeader(
             ExactLiquidGlassButtonGroup(
                 size = ExactGlassButtonGroupSize.MD,
                 material = LiquidGlassMaterial.CLEAR,
-                tint = 0.45f,
+                tint = 0f,
             ) {
                 ExactLiquidGlassButtonGroupItem(
                     onClick = onToggleDark,
@@ -568,9 +568,8 @@ private fun HomeTopHeader(
                 iconRes = R.drawable.call_more,
                 contentDescriptionText = "更多菜单",
                 size = ExactGlassButtonGroupSize.MD,
-                material = LiquidGlassMaterial.TINTED,
-                tintedColor = if (dark) Color(0xff1e2026) else Color.White,
-                tintedContentColor = if (dark) Color.White else Color(0xff171717),
+                material = LiquidGlassMaterial.CLEAR,
+                tint = 0f,
                 entries = buildList {
                     add(ExactGlassMenuEntry("调节组件透明度", R.drawable.settings_display) { onToggleTransparencyBar() })
                     add(ExactGlassMenuEntry("切换背景 · ${showcaseBackdrops[backdropIndex]}", R.drawable.lg_archive) { onCycleBackdrop() })
@@ -617,9 +616,8 @@ private fun DetailTopBar(
     ) {
         ExactLiquidGlassButtonGroup(
             size = ExactGlassButtonGroupSize.MD,
-            material = LiquidGlassMaterial.TINTED,
-            tintedColor = if (dark) Color(0xff1e2026) else Color(0xff171717),
-            tintedContentColor = Color.White,
+            material = LiquidGlassMaterial.CLEAR,
+            tint = 0f,
         ) {
             ExactLiquidGlassButtonGroupItem(
                 onClick = onBack,
@@ -650,7 +648,7 @@ private fun DetailTopBar(
             ExactLiquidGlassButtonGroup(
                 size = ExactGlassButtonGroupSize.MD,
                 material = LiquidGlassMaterial.CLEAR,
-                tint = 0.45f,
+                tint = 0f,
             ) {
                 ExactLiquidGlassButtonGroupItem(
                     onClick = onToggleDark,
@@ -662,9 +660,8 @@ private fun DetailTopBar(
                 iconRes = R.drawable.call_more,
                 contentDescriptionText = "演示选项",
                 size = ExactGlassButtonGroupSize.MD,
-                material = LiquidGlassMaterial.TINTED,
-                tintedColor = if (dark) Color(0xff1e2026) else Color.White,
-                tintedContentColor = if (dark) Color.White else Color(0xff171717),
+                material = LiquidGlassMaterial.CLEAR,
+                tint = 0f,
                 entries = buildList {
                     add(
                         ExactGlassMenuEntry(
@@ -982,7 +979,7 @@ private fun ComponentGalleryTile(
 @Composable
 private fun ShowcaseBackdropScene(backdropIndex: Int, dark: Boolean) {
     val base = GlassCanvas
-    if (backdropIndex == 3) {
+    if (backdropIndex == 0) {
         Box(Modifier.fillMaxSize().background(base))
         return
     }
@@ -990,7 +987,7 @@ private fun ShowcaseBackdropScene(backdropIndex: Int, dark: Boolean) {
         val w = size.width
         val h = size.height
         when (backdropIndex) {
-            0 -> {
+            1 -> {
                 drawCircle(
                     Brush.radialGradient(
                         0f to (if (dark) Color(0x703b82f6) else Color(0x5c3b82f6)),
@@ -1042,7 +1039,7 @@ private fun ShowcaseBackdropScene(backdropIndex: Int, dark: Boolean) {
                     y += step
                 }
             }
-            1 -> {
+            2 -> {
                 val stripeColors = listOf(Color(0xff3b82f6), Color(0xff06b6d4), Color(0xff10b981), Color(0xfff59e0b), Color(0xffef4444), Color(0xff8b5cf6))
                 val bandH = h / stripeColors.size
                 stripeColors.forEachIndexed { idx, c ->
@@ -1065,7 +1062,7 @@ private fun ShowcaseBackdropScene(backdropIndex: Int, dark: Boolean) {
                     y += step
                 }
             }
-            2 -> {
+            3 -> {
                 drawRect(if (dark) Color(0xff111827) else Color(0xffeef2f6))
                 drawRoundRect(
                     if (dark) Color(0xff14332a) else Color(0xffccebd9),

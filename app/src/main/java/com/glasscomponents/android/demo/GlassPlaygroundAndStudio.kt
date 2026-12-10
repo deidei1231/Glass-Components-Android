@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glasscomponents.android.BuildConfig
 import com.glasscomponents.android.R
 import com.glasscomponents.android.glass.ExactDateReelMode
 import com.glasscomponents.android.glass.ExactEmailValidity
@@ -460,7 +461,7 @@ internal fun GlassAppearanceStudioScreen(
                             ExactLiquidGlassButton(
                                 onClick = { report("通透玻璃按钮点击") },
                                 material = LiquidGlassMaterial.CLEAR,
-                                tint = 0.35f,
+                                tint = 0f,
                                 size = ExactGlassButtonSize.SM,
                                 label = "预览",
                             )
@@ -540,15 +541,15 @@ internal fun GlassAppearanceStudioScreen(
             Spacer(Modifier.height(8.dp))
             ExactLiquidGlassTabs(
                 options = listOf(
+                    ExactGlassTabOption("纯净"),
                     ExactGlassTabOption("光斑"),
                     ExactGlassTabOption("网格"),
                     ExactGlassTabOption("地图"),
-                    ExactGlassTabOption("纯净"),
                 ),
                 selectedIndex = backdropIndex,
                 onSelect = {
                     onBackdropChange(it)
-                    report("背景已切换：${listOf("流动光斑", "几何网格", "地图纹理", "纯净画布")[it]}")
+                    report("背景已切换：${listOf("纯净画布", "流动光斑", "几何网格", "地图纹理")[it]}")
                 },
                 size = ExactGlassTabsSize.SM,
             )
@@ -563,5 +564,12 @@ internal fun GlassAppearanceStudioScreen(
                 accent = Color(0xff171717),
             )
         }
+
+        Text(
+            text = "Glass Components v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            color = GlassMuted,
+            fontSize = 11.5.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp),
+        )
     }
 }

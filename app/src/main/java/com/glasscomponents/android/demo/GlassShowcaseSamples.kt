@@ -95,7 +95,7 @@ internal val labLiquidGlassSamples = listOf(
             "ExactLiquidGlassMenuButtonGroup",
         ),
         states = listOf("标准交互", "全部禁用态"),
-        initial = LabDraft(amount = 0.6f),
+        initial = LabDraft(amount = 0f),
         adjustable = true,
         draw = { draft, report -> LabExactGlassButtonGroup(draft, report) },
     ),
@@ -426,46 +426,85 @@ private fun LabExactGlassButton(draft: LabDraft, report: (String) -> Unit) {
         }
 
         Spacer(Modifier.height(6.dp))
-        LabSectionCaption("Icon-Only · 纯图标默认真圆 (SM / MD / LG / XL)", "清空上方「文案」也可让 Hero 按钮直接切换为纯图标圆形")
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExactLiquidGlassButton(
-                onClick = { report("圆形 SM") },
-                tint = 0f,
-                size = ExactGlassButtonSize.SM,
-                iconRes = R.drawable.chat_play,
-                contentDescriptionText = "播放 SM",
-                enabled = enabled,
-            )
-            ExactLiquidGlassButton(
-                onClick = { report("圆形 MD") },
-                tint = 0f,
-                size = ExactGlassButtonSize.MD,
-                iconRes = R.drawable.ui_close,
-                contentDescriptionText = "关闭 MD",
-                enabled = enabled,
-            )
-            ExactLiquidGlassButton(
-                onClick = { report("圆形 LG") },
-                material = LiquidGlassMaterial.TINTED,
-                tintedColor = Color(0xff0ea5e9),
-                size = ExactGlassButtonSize.LG,
-                iconRes = R.drawable.chat_plus,
-                contentDescriptionText = "新增 LG",
-                enabled = enabled,
-            )
-            ExactLiquidGlassButton(
-                onClick = { report("圆形 XL") },
-                tint = 0f,
-                size = ExactGlassButtonSize.XL,
-                iconRes = R.drawable.channel_selected,
-                contentDescriptionText = "确认 XL",
-                enabled = enabled,
-            )
-        }
+        LabSectionCaption("Icon-Only · 纯图标默认真圆 (SM / MD / LG / XL)", "与文字按钮共用同一套 Clear 0% 实时光学折射透镜，彩带网格上可见边缘弯曲与色散")
+        GlassBackdropBox(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .clip(RoundedCornerShape(20.dp)),
+            background = {
+                val base = GlassCanvas
+                Canvas(Modifier.fillMaxSize().background(base)) {
+                    val bands = listOf(Color(0xff38bdf8), Color(0xff818cf8), Color(0xfff472b6), Color(0xfffbbf24), Color(0xff34d399))
+                    val bw = size.width / bands.size
+                    bands.forEachIndexed { idx, color ->
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(color.copy(alpha = if (dark) 0.55f else 0.42f), color.copy(alpha = if (dark) 0.25f else 0.18f)),
+                            ),
+                            topLeft = Offset(idx * bw, 0f),
+                            size = Size(bw + 1f, size.height),
+                        )
+                    }
+                    val step = 28.dp.toPx()
+                    val grid = if (dark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f)
+                    var x = 0f
+                    while (x < size.width) {
+                        drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                        x += step
+                    }
+                    var y = 0f
+                    while (y < size.height) {
+                        drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                        y += step
+                    }
+                }
+            },
+            overlays = {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExactLiquidGlassButton(
+                        onClick = { report("圆形 SM") },
+                        material = LiquidGlassMaterial.CLEAR,
+                        tint = 0f,
+                        size = ExactGlassButtonSize.SM,
+                        iconRes = R.drawable.chat_play,
+                        contentDescriptionText = "播放 SM",
+                        enabled = enabled,
+                    )
+                    ExactLiquidGlassButton(
+                        onClick = { report("圆形 MD") },
+                        material = LiquidGlassMaterial.CLEAR,
+                        tint = 0f,
+                        size = ExactGlassButtonSize.MD,
+                        iconRes = R.drawable.ui_close,
+                        contentDescriptionText = "关闭 MD",
+                        enabled = enabled,
+                    )
+                    ExactLiquidGlassButton(
+                        onClick = { report("圆形 LG") },
+                        material = LiquidGlassMaterial.CLEAR,
+                        tint = 0f,
+                        size = ExactGlassButtonSize.LG,
+                        iconRes = R.drawable.chat_plus,
+                        contentDescriptionText = "新增 LG",
+                        enabled = enabled,
+                    )
+                    ExactLiquidGlassButton(
+                        onClick = { report("圆形 XL") },
+                        material = LiquidGlassMaterial.CLEAR,
+                        tint = 0f,
+                        size = ExactGlassButtonSize.XL,
+                        iconRes = R.drawable.channel_selected,
+                        contentDescriptionText = "确认 XL",
+                        enabled = enabled,
+                    )
+                }
+            },
+        )
 
         Spacer(Modifier.height(6.dp))
         LabSectionCaption(
