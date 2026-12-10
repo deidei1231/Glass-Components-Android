@@ -314,6 +314,7 @@ internal fun ExactLiquidGlassButtonGroup(
     val vertical = orientation == ExactGlassButtonGroupOrientation.VERTICAL
     val dark = glassIsDark
     val clear = material == LiquidGlassMaterial.CLEAR
+    val resolvedTint = resolveGlassTint(tint)
     val enabled = !disabled
     val surfaceColor = GlassCanvas
     val disabledGlassColor = if (dark) Color(0xff3a3b40) else Color(0xffd2d3d7)
@@ -553,7 +554,7 @@ internal fun ExactLiquidGlassButtonGroup(
                                 val sx = (endInSrc.x - originInSrc.x) / w
                                 val sy = (endInSrc.y - originInSrc.y) / h
                                 if (sx.isFinite() && sy.isFinite() && sx > 0f && sy > 0f) {
-                                    val effFrost = if (!enabled) max(tint.coerceIn(0f, 1f), 0.72f) else tint.coerceIn(0f, 1f)
+                                    val effFrost = if (!enabled) max(resolvedTint, 0.72f) else resolvedTint
                                     val eff = LiquidGlassExactLensApi33.createEffect(
                                         shader = shader,
                                         canvasW = canvasW.toFloat(),
@@ -637,8 +638,8 @@ internal fun ExactLiquidGlassButtonGroup(
                         if (!drewAgsl) {
                             val fill = when {
                                 !enabled -> disabledGlassColor
-                                clear && dark -> Color.White.copy(alpha = 0.12f + 0.08f * pc)
-                                clear -> Color.White.copy(alpha = 0.62f + 0.14f * pc)
+                                clear && dark -> Color.White.copy(alpha = (0.08f + 0.34f * resolvedTint + 0.08f * pc).coerceIn(0.06f, 0.92f))
+                                clear -> Color.White.copy(alpha = (0.24f + 0.62f * resolvedTint + 0.10f * pc).coerceIn(0.18f, 0.94f))
                                 else -> glassColor
                             }
                             drawRoundRect(fill, Offset.Zero, Size(w, h), CornerRadius(cornerPx, cornerPx))
@@ -1122,7 +1123,8 @@ internal fun ExactLiquidGlassMenuButtonGroup(
             min(ExactGlassMenuMath.contentAlpha(p), closingContentAlpha)
         }
         val contentBlurDp = ((1f - contentAlpha) * 6f).dp
-        val menuBgColor = if (dark) Color(0xe81c1e24) else Color(0xf0ffffff)
+        val menuAlpha = resolveGlassSurfaceAlpha(if (dark) 0.91f else 0.94f)
+        val menuBgColor = if (dark) Color(0xff1c1e24).copy(alpha = menuAlpha) else Color.White.copy(alpha = menuAlpha)
         val menuBorderColor = if (dark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
         val itemFg = if (dark) Color.White else Color(0xff171717)
         val destructiveFg = if (dark) Color(0xfff87171) else Color(0xffdc2626)

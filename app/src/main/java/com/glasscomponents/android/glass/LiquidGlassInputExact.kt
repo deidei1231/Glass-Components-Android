@@ -511,6 +511,7 @@ internal fun ExactLiquidGlassInput(
 ) {
     val dark = glassIsDark
     val clear = material == LiquidGlassMaterial.CLEAR
+    val resolvedTint = resolveGlassTint(tint)
     val surfaceColor = GlassCanvas
     val glassColor = if (clear) {
         if (surfaceColor.luminance() > 0.5f) Color.White else Color.Black
@@ -673,7 +674,7 @@ internal fun ExactLiquidGlassInput(
                                     bridgePx = bridgePx,
                                     devicePx = densityPx,
                                     clear = true,
-                                    frostCover = tint.coerceIn(0f, 1f),
+                                    frostCover = resolvedTint,
                                     surface = surfaceColor,
                                     color = glassColor,
                                     anchorX = padX + anchor.x,
@@ -737,7 +738,8 @@ internal fun ExactLiquidGlassInput(
                         val bodyW = (w - pullPx).coerceAtLeast(h)
                         val r = h * 0.5f
                         val fill = if (clear) {
-                            if (dark) Color(0xb8171717) else Color(0xb8ffffff)
+                            if (dark) Color(0xff171717).copy(alpha = (0.22f + 0.68f * resolvedTint).coerceIn(0.20f, 0.92f))
+                            else Color.White.copy(alpha = (0.24f + 0.68f * resolvedTint).coerceIn(0.22f, 0.94f))
                         } else {
                             glassColor
                         }

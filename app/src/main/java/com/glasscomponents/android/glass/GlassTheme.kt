@@ -14,9 +14,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 
 val LocalGlassDark = compositionLocalOf { false }
+/** Global user transparency override (0f = dense frosted, 1f = crystal clear). */
+val LocalGlassTransparency = compositionLocalOf { 0.55f }
+/** When true, components apply [LocalGlassTransparency] dynamically; false uses each component's 1:1 default. */
+val LocalGlassCustomTransparency = compositionLocalOf { false }
 
 val glassIsDark: Boolean
     @Composable @ReadOnlyComposable get() = LocalGlassDark.current
+
+@Composable
+@ReadOnlyComposable
+fun resolveGlassTint(defaultTint: Float): Float {
+    if (!LocalGlassCustomTransparency.current) return defaultTint.coerceIn(0f, 1f)
+    return (1f - LocalGlassTransparency.current.coerceIn(0f, 1f)).coerceIn(0f, 0.94f)
+}
+
+@Composable
+@ReadOnlyComposable
+fun resolveGlassSurfaceAlpha(defaultAlpha: Float): Float {
+    if (!LocalGlassCustomTransparency.current) return defaultAlpha.coerceIn(0f, 1f)
+    val t = LocalGlassTransparency.current.coerceIn(0f, 1f)
+    return (0.96f - t * 0.66f).coerceIn(0.30f, 0.96f)
+}
 
 val GlassCanvas: Color
     @Composable @ReadOnlyComposable get() = if (glassIsDark) Color(0xff0b0d12) else Color(0xfff4f5f7)
@@ -33,9 +52,16 @@ val GlassMuted: Color
 @Composable
 fun ProvideGlassTheme(
     dark: Boolean,
+    transparency: Float = 0.55f,
+    customTransparency: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalGlassDark provides dark, content = content)
+    CompositionLocalProvider(
+        LocalGlassDark provides dark,
+        LocalGlassTransparency provides transparency.coerceIn(0f, 1f),
+        LocalGlassCustomTransparency provides customTransparency,
+        content = content,
+    )
 }
 
 @Composable

@@ -447,7 +447,7 @@ internal fun ExactLiquidGlassCard(
     val dark = glassIsDark
     val clear = material == LiquidGlassMaterial.CLEAR
     // Default crystal translucent glass so full-bleed colors & motion refract vividly across all 4 edges!
-    val effectiveTint = (tint ?: if (dark) 0.28f else 0.20f).coerceIn(0f, 0.92f)
+    val effectiveTint = resolveGlassTint(tint ?: if (dark) 0.28f else 0.20f).coerceIn(0f, 0.92f)
     val tintColor = if (clear) {
         if (dark) Color(0xff1c1e26) else Color.White
     } else {
@@ -559,7 +559,7 @@ internal fun ExactLiquidGlassCard(
 
                     if (!drew) {
                         drawRoundRect(
-                            if (clear) tintColor.copy(alpha = effectiveTint.coerceIn(0.42f, 0.92f)) else tintedColor,
+                            if (clear) tintColor.copy(alpha = (0.20f + 0.72f * effectiveTint).coerceIn(0.18f, 0.92f)) else tintedColor,
                             Offset.Zero,
                             Size(w, h),
                             CornerRadius(rPx, rPx),

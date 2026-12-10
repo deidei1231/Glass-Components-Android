@@ -176,6 +176,7 @@ internal fun ExactLiquidGlassButton(
 ) {
     val dark = glassIsDark
     val clear = material == LiquidGlassMaterial.CLEAR
+    val resolvedTint = resolveGlassTint(tint)
     val surfaceColor = GlassCanvas
     // iOS 26 disabled glass: neutral cool-grey glass body with full bevel & specular rim
     val disabledGlassColor = if (dark) Color(0xff3a3b40) else Color(0xffd2d3d7)
@@ -415,7 +416,7 @@ internal fun ExactLiquidGlassButton(
                             val sy = (endInSrc.y - originInSrc.y) / h
                             if (sx.isFinite() && sy.isFinite() && sx > 0f && sy > 0f) {
                                 // Disabled clear glass still refracts real backdrop through cool frosted grey glass (iOS 26 style)
-                                val effFrost = if (!enabled) max(tint.coerceIn(0f, 1f), 0.72f) else tint.coerceIn(0f, 1f)
+                                val effFrost = if (!enabled) max(resolvedTint, 0.72f) else resolvedTint
                                 val eff = LiquidGlassExactLensApi33.createEffect(
                                     shader = shader,
                                     canvasW = canvasW.toFloat(),
@@ -497,8 +498,8 @@ internal fun ExactLiquidGlassButton(
                     if (!drewAgsl) {
                         val fill = when {
                             !enabled -> disabledGlassColor
-                            clear && dark -> Color.White.copy(alpha = 0.12f + 0.10f * pc)
-                            clear -> Color.White.copy(alpha = 0.62f + 0.16f * pc)
+                            clear && dark -> Color.White.copy(alpha = (0.08f + 0.34f * resolvedTint + 0.10f * pc).coerceIn(0.06f, 0.92f))
+                            clear -> Color.White.copy(alpha = (0.24f + 0.62f * resolvedTint + 0.12f * pc).coerceIn(0.18f, 0.94f))
                             else -> tintedColor
                         }
                         drawRoundRect(fill, Offset.Zero, Size(w, h), CornerRadius(cornerPx, cornerPx))
