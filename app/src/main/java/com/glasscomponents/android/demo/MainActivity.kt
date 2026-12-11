@@ -1,12 +1,15 @@
 package com.glasscomponents.android.demo
 
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -245,12 +248,20 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
         preferences.edit().putFloat("font", fontScale).apply()
     }
 
-    // Keep system status/nav bar icons legible over light/dark backdrops
+    // Keep system status/nav bar icons legible over light/dark backdrops (including Android 8.0 API 26 nav bar scrim)
     SideEffect {
         val window = (view.context as? ComponentActivity)?.window ?: return@SideEffect
         val controller = WindowCompat.getInsetsController(window, view)
         controller.isAppearanceLightStatusBars = !dark
         controller.isAppearanceLightNavigationBars = !dark
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = if (!dark) {
+                android.graphics.Color.argb(0x55, 0, 0, 0)
+            } else {
+                android.graphics.Color.TRANSPARENT
+            }
+        }
     }
 
     val selected = labLiquidGlassSamples.firstOrNull { it.id == selectedId }
@@ -893,7 +904,11 @@ private fun ComponentGalleryTile(
     val vibrate = rememberGlassHaptic()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale = if (pressed) 0.97f else 1f
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        label = "gallery-tile-press",
+    )
 
     ExactLiquidGlassCard(
         modifier = modifier

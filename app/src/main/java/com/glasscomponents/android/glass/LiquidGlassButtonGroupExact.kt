@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
@@ -242,6 +243,8 @@ internal fun ExactLiquidGlassSwapText(
         )
         return
     }
+    val density = LocalDensity.current
+    val shiftPx = with(density) { 4.dp.toPx() }
     key(turn) {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
             text.forEachIndexed { idx, ch ->
@@ -252,12 +255,7 @@ internal fun ExactLiquidGlassSwapText(
                 }
                 val p = progress.value.coerceIn(0f, 1f)
                 val blurDp = ((1f - p) * 10f).dp
-                val charColor = lerp(Color.Black, color, p)
-                val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp.value > 0.25f) {
-                    Modifier.blur(blurDp)
-                } else {
-                    Modifier
-                }
+                val charColor = lerp(color.copy(alpha = 0.35f), color, p)
                 Text(
                     text = ch.toString(),
                     color = charColor,
@@ -265,7 +263,12 @@ internal fun ExactLiquidGlassSwapText(
                     lineHeight = (fontSizeSp + 4f).sp,
                     fontWeight = fontWeight,
                     maxLines = 1,
-                    modifier = blurMod.graphicsLayer { alpha = p },
+                    modifier = Modifier.compatBlurReveal(
+                        blurDp = blurDp,
+                        revealProgress = p,
+                        minScale = 0.84f,
+                        shiftYPx = shiftPx,
+                    ),
                 )
             }
         }
@@ -434,8 +437,9 @@ internal fun ExactLiquidGlassButtonGroup(
 
     val backdrop = LocalGlassBackdrop.current
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (backdrop != null || !clear || !enabled)
+    val useCompatBackdrop = !useAgsl && backdrop != null && clear
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassExactLensApi33.createShader() else null }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = if (useAgsl || useCompatBackdrop) rememberGraphicsLayer() else null
     val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val resolvedRadius = cornerRadius ?: if (vertical) size.stackedRadius else null
@@ -641,37 +645,47 @@ internal fun ExactLiquidGlassButtonGroup(
                         }
 
                         if (!drewAgsl) {
-                            val fill = when {
-                                !enabled -> disabledGlassColor
-                                clear && dark -> Color.White.copy(alpha = (0.08f + 0.34f * resolvedTint + 0.08f * pc).coerceIn(0.06f, 0.92f))
-                                clear -> Color.White.copy(alpha = (0.24f + 0.62f * resolvedTint + 0.10f * pc).coerceIn(0.18f, 0.94f))
-                                else -> glassColor
-                            }
-                            drawRoundRect(fill, Offset.Zero, Size(w, h), CornerRadius(cornerPx, cornerPx))
-                            if (lightVal > 0.01f) {
-                                drawRoundRect(
-                                    Brush.radialGradient(
-                                        0f to Color.White.copy(alpha = 0.36f * lightVal),
-                                        1f to Color.Transparent,
-                                        center = anchor,
-                                        radius = max(w, h) * 0.85f,
-                                    ),
-                                    Offset.Zero,
-                                    Size(w, h),
-                                    CornerRadius(cornerPx, cornerPx),
+                            val effFrost = if (!enabled) max(resolvedTint, 0.72f) else resolvedTint
+                            val hasLiveBackdrop = if (useCompatBackdrop) {
+                                drawCompatOpticalRoundRectBackdrop(
+                                    backdrop = backdrop,
+                                    lensLayer = lensLayer,
+                                    surfaceColor = surfaceColor,
+                                    left = 0f,
+                                    top = 0f,
+                                    width = w,
+                                    height = h,
+                                    cornerRadius = cornerPx,
+                                    dark = dark,
+                                    blurPx = if (effFrost > 0.05f) (2.8.dp.toPx() * effFrost) else 0f,
+                                    centerMag = 1.045f + 0.035f * pc,
+                                    bevelMag = 1.17f + 0.05f * pc,
+                                    bevelPx = min(9.dp.toPx(), min(w, h) * 0.24f),
+                                    press = pc,
+                                    targetCoords = coordinates.value,
+                                    drawShadowFirst = true,
+                                    shadowAlphaScale = if (!enabled) 0.72f + 0.28f * pc else 0.85f + 0.30f * pc,
+                                    shadowElevationScale = 1f + pc * 0.14f,
                                 )
-                            }
-                            val rim = Brush.linearGradient(
-                                0f to Color.White.copy(alpha = if (dark) 0.34f else 0.88f),
-                                0.5f to Color.Black.copy(alpha = if (dark) 0.10f else 0.12f),
-                                1f to Color.White.copy(alpha = if (dark) 0.26f else 0.76f),
-                            )
-                            drawRoundRect(
-                                rim,
-                                Offset(0.5f, 0.5f),
-                                Size(w - 1f, h - 1f),
-                                CornerRadius(cornerPx, cornerPx),
-                                style = Stroke(1.dp.toPx()),
+                            } else false
+                            drawCompatLiquidGlassSurface(
+                                left = 0f,
+                                top = 0f,
+                                width = w,
+                                height = h,
+                                cornerRadius = cornerPx,
+                                clear = clear,
+                                tintColor = glassColor,
+                                frostCover = effFrost,
+                                dark = dark,
+                                disabled = !enabled,
+                                press = pc,
+                                glowStrength = glowVal,
+                                glowSpread = glowSpread,
+                                lightStrength = lightVal,
+                                anchor = anchor,
+                                hasLiveBackdrop = hasLiveBackdrop,
+                                drawShadow = !hasLiveBackdrop,
                             )
                         }
                     }
@@ -1090,11 +1104,11 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                     onClick = { if (!targetOpen) runMorph(true) },
                     iconRes = iconRes,
                     contentDescriptionText = contentDescriptionText,
-                    modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
-                        Modifier.blur(trigBlurDp).graphicsLayer { alpha = trigAlpha }
-                    } else {
-                        Modifier.graphicsLayer { alpha = trigAlpha }
-                    },
+                    modifier = Modifier.compatBlurReveal(
+                        blurDp = trigBlurDp,
+                        revealProgress = trigAlpha,
+                        minScale = 0.90f,
+                    ),
                 )
             }
         }
@@ -1220,45 +1234,38 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                                 val w = this.size.width
                                 val h = this.size.height
                                 val r = curR.coerceAtMost(min(w, h) * 0.5f)
-                                val outline = menuShape.createOutline(this.size, layoutDirection, this)
-                                val mask = outlineToPath(outline)
-                                val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                                val farPaint = if (useBlur) Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.Black.copy(alpha = if (dark) 0.34f else 0.105f).toArgb()
-                                    maskFilter = BlurMaskFilter(24.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                                } else null
-                                val nearPaint = if (useBlur) Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.Black.copy(alpha = if (dark) 0.18f else 0.045f).toArgb()
-                                    maskFilter = BlurMaskFilter(7.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                                } else null
-                                val farDy = 12.dp.toPx()
-                                val nearDy = 3.dp.toPx()
                                 onDrawBehind {
-                                    clipPath(mask, ClipOp.Difference) {
-                                        if (farPaint != null && nearPaint != null) {
-                                            drawIntoCanvas { c ->
-                                                c.nativeCanvas.drawRoundRect(2f, farDy, w - 2f, h + farDy, r, r, farPaint)
-                                                c.nativeCanvas.drawRoundRect(1f, nearDy, w - 1f, h + nearDy, r, r, nearPaint)
-                                            }
-                                        }
-                                    }
+                                    drawCompatOutsideRoundRectShadow(
+                                        left = 0f,
+                                        top = 0f,
+                                        width = w,
+                                        height = h,
+                                        cornerRadius = r,
+                                        dark = dark,
+                                        alphaScale = 1.05f,
+                                        elevationScale = 1.20f,
+                                    )
                                     drawRoundRect(menuBgColor, Offset.Zero, Size(w, h), CornerRadius(r, r))
                                     drawRoundRect(
                                         Brush.verticalGradient(
-                                            0f to Color.White.copy(alpha = if (dark) 0.10f else 0.45f),
-                                            0.35f to Color.Transparent,
-                                            1f to Color(0xfffff2e4).copy(alpha = if (dark) 0.03f else 0.08f),
+                                            0f to Color.White.copy(alpha = if (dark) 0.12f else 0.48f),
+                                            0.38f to Color.Transparent,
+                                            1f to Color(0xfffff2e4).copy(alpha = if (dark) 0.04f else 0.10f),
                                         ),
                                         Offset.Zero,
                                         Size(w, h),
                                         CornerRadius(r, r),
                                     )
                                     drawRoundRect(
-                                        menuBorderColor,
+                                        Brush.linearGradient(
+                                            0f to Color.White.copy(alpha = if (dark) 0.36f else 0.85f),
+                                            0.45f to menuBorderColor,
+                                            1f to Color.White.copy(alpha = if (dark) 0.24f else 0.72f),
+                                        ),
                                         Offset(0.5f, 0.5f),
                                         Size(w - 1f, h - 1f),
                                         CornerRadius(r, r),
-                                        style = Stroke(0.8.dp.toPx()),
+                                        style = Stroke(0.95.dp.toPx()),
                                     )
                                 }
                             }
@@ -1276,12 +1283,11 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(size.iconSize)
-                                        .then(
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && trigBlurDp.value > 0.2f) {
-                                                Modifier.blur(trigBlurDp)
-                                            } else Modifier,
-                                        )
-                                        .graphicsLayer { alpha = trigAlpha },
+                                        .compatBlurReveal(
+                                            blurDp = trigBlurDp,
+                                            revealProgress = trigAlpha,
+                                            minScale = 0.88f,
+                                        ),
                                     colorFilter = ColorFilter.tint(if (material == LiquidGlassMaterial.CLEAR) GlassInk else tintedContentColor),
                                 )
                             }
@@ -1292,10 +1298,11 @@ internal fun ExactLiquidGlassMenuButtonGroup(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(6.dp)
-                                    .then(
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentBlurDp.value > 0.25f) {
-                                            Modifier.blur(contentBlurDp)
-                                        } else Modifier,
+                                    .compatBlurReveal(
+                                        blurDp = contentBlurDp,
+                                        revealProgress = contentAlpha,
+                                        minScale = 0.95f,
+                                        alphaOverride = 1f,
                                     ),
                             ) {
                                 latestEntries.forEachIndexed { idx, entry ->

@@ -80,4 +80,35 @@ class LiquidGlassButtonGroupAndInputTest {
         assertEquals(ExactEmailValidity.INVALID, ExactGlassInputMath.validateEmail("abc@example"))
         assertEquals(ExactEmailValidity.VALID, ExactGlassInputMath.validateEmail("test@example.com"))
     }
+
+    @Test
+    fun renderTier_routesAndroid8Through13Properly() {
+        assertEquals(GlassRenderTier.OPTICAL_CANVAS, resolveGlassRenderTier(26))
+        assertEquals(GlassRenderTier.OPTICAL_CANVAS, resolveGlassRenderTier(28))
+        assertEquals(GlassRenderTier.OPTICAL_CANVAS, resolveGlassRenderTier(30))
+        assertEquals(GlassRenderTier.GPU_BLUR_LENS, resolveGlassRenderTier(31))
+        assertEquals(GlassRenderTier.GPU_BLUR_LENS, resolveGlassRenderTier(32))
+        assertEquals(GlassRenderTier.AGSL_REFRACTION, resolveGlassRenderTier(33))
+        assertEquals(GlassRenderTier.AGSL_REFRACTION, resolveGlassRenderTier(34))
+    }
+
+    @Test
+    fun compatGooeyDropletGeometry_connectsMidSeparationAndPinchesOffCleanly() {
+        val h = 48f
+        val w = 260f
+        val rest = LiquidGlassGooeyPathCompat.computeGeometry(w, h, pullPx = 0f, bridgePx = 0f, dropletVisible = false)
+        assertTrue(!rest.connected)
+        assertEquals(w, rest.bodyWidth, 1e-3f)
+
+        val midPull = h * ExactGlassInputMath.APART * 0.45f
+        val midBridge = ExactGlassInputMath.dropletBridgePx(h, midPull, t = 0.45f, closing = 0f)
+        val mid = LiquidGlassGooeyPathCompat.computeGeometry(w, h, pullPx = midPull, bridgePx = midBridge, dropletVisible = true)
+        assertTrue("Gooey bridge should connect body and droplet mid-separation", mid.connected)
+        assertTrue("Bridge waist should stay within capsule radius", mid.waistHalfHeight in 1.5f..(h * 0.5f))
+
+        val endPull = h * ExactGlassInputMath.APART
+        val endBridge = ExactGlassInputMath.dropletBridgePx(h, endPull, t = 1f, closing = 0f)
+        val separated = LiquidGlassGooeyPathCompat.computeGeometry(w, h, pullPx = endPull, bridgePx = endBridge, dropletVisible = true)
+        assertTrue("Bridge should pinch off cleanly at t=1", !separated.connected)
+    }
 }

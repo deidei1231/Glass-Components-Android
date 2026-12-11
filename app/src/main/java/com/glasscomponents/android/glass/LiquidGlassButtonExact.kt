@@ -35,12 +35,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -289,8 +292,9 @@ internal fun ExactLiquidGlassButton(
 
     val backdrop = LocalGlassBackdrop.current
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (backdrop != null || !clear || !enabled)
+    val useCompatBackdrop = !useAgsl && backdrop != null && clear
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassExactLensApi33.createShader() else null }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = if (useAgsl || useCompatBackdrop) rememberGraphicsLayer() else null
     val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val iconOnly = label.isNullOrEmpty() && iconRes != null
     val shape = if (iconOnly || cornerRadius == null) CircleShape else RoundedCornerShape(cornerRadius)
@@ -496,37 +500,47 @@ internal fun ExactLiquidGlassButton(
                     }
 
                     if (!drewAgsl) {
-                        val fill = when {
-                            !enabled -> disabledGlassColor
-                            clear && dark -> Color.White.copy(alpha = (0.08f + 0.34f * resolvedTint + 0.10f * pc).coerceIn(0.06f, 0.92f))
-                            clear -> Color.White.copy(alpha = (0.24f + 0.62f * resolvedTint + 0.12f * pc).coerceIn(0.18f, 0.94f))
-                            else -> tintedColor
-                        }
-                        drawRoundRect(fill, Offset.Zero, Size(w, h), CornerRadius(cornerPx, cornerPx))
-                        if (lightVal > 0.01f) {
-                            drawRoundRect(
-                                Brush.radialGradient(
-                                    0f to Color.White.copy(alpha = 0.36f * lightVal),
-                                    1f to Color.Transparent,
-                                    center = anchor,
-                                    radius = max(w, h) * 0.85f,
-                                ),
-                                Offset.Zero,
-                                Size(w, h),
-                                CornerRadius(cornerPx, cornerPx),
+                        val effFrost = if (!enabled) max(resolvedTint, 0.72f) else resolvedTint
+                        val hasLiveBackdrop = if (useCompatBackdrop) {
+                            drawCompatOpticalRoundRectBackdrop(
+                                backdrop = backdrop,
+                                lensLayer = lensLayer,
+                                surfaceColor = surfaceColor,
+                                left = 0f,
+                                top = 0f,
+                                width = w,
+                                height = h,
+                                cornerRadius = cornerPx,
+                                dark = dark,
+                                blurPx = if (effFrost > 0.05f) (2.8.dp.toPx() * effFrost) else 0f,
+                                centerMag = 1.05f + 0.04f * pc,
+                                bevelMag = 1.18f + 0.06f * pc,
+                                bevelPx = min(9.dp.toPx(), min(w, h) * 0.25f),
+                                press = pc,
+                                targetCoords = coordinates.value,
+                                drawShadowFirst = true,
+                                shadowAlphaScale = if (!enabled) 0.72f + 0.28f * pc else 0.85f + 0.30f * pc,
+                                shadowElevationScale = 1f + pc * 0.16f,
                             )
-                        }
-                        val rim = Brush.linearGradient(
-                            0f to Color.White.copy(alpha = if (dark) 0.36f else 0.88f),
-                            0.5f to Color.Black.copy(alpha = if (dark) 0.10f else 0.12f),
-                            1f to Color.White.copy(alpha = if (dark) 0.28f else 0.76f),
-                        )
-                        drawRoundRect(
-                            rim,
-                            Offset(0.5f, 0.5f),
-                            Size(w - 1f, h - 1f),
-                            CornerRadius(cornerPx, cornerPx),
-                            style = Stroke(1.dp.toPx()),
+                        } else false
+                        drawCompatLiquidGlassSurface(
+                            left = 0f,
+                            top = 0f,
+                            width = w,
+                            height = h,
+                            cornerRadius = cornerPx,
+                            clear = clear,
+                            tintColor = glassColor,
+                            frostCover = effFrost,
+                            dark = dark,
+                            disabled = !enabled,
+                            press = pc,
+                            glowStrength = glowVal,
+                            glowSpread = glowSpread,
+                            lightStrength = lightVal,
+                            anchor = anchor,
+                            hasLiveBackdrop = hasLiveBackdrop,
+                            drawShadow = !hasLiveBackdrop,
                         )
                     }
                 }

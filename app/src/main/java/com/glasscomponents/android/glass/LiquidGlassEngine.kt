@@ -297,10 +297,11 @@ internal fun Modifier.liquidGlassSurface(
 ): Modifier {
     val backdrop = LocalGlassBackdrop.current
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null
+    val useCompatBackdrop = !useAgsl && backdrop != null
     val shader = remember(useAgsl) {
         if (useAgsl) LiquidGlassOpticalApi33.createShader() else null
     }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = if (useAgsl || useCompatBackdrop) rememberGraphicsLayer() else null
     val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     return onGloballyPositioned { coordinates.value = it }.drawWithCache {
@@ -421,8 +422,34 @@ internal fun Modifier.liquidGlassSurface(
                 }
             }
 
-            // 3. Fallback optical rendering (API 27–32 or when outside a backdrop box)
+            // 3. High-craft live optical backdrop + bevel refraction for Android 8.0–12L (API 26–32)
             if (!drewBackdrop) {
+                val hasLive = if (useCompatBackdrop && optics.material != LiquidGlassMaterial.TINTED) {
+                    val effBlur = if (optics.material == LiquidGlassMaterial.FROSTED) {
+                        blurPx * (0.45f + 0.45f * frostVal)
+                    } else {
+                        blurPx * frostVal
+                    }
+                    drawCompatOpticalRoundRectBackdrop(
+                        backdrop = backdrop,
+                        lensLayer = lensLayer,
+                        surfaceColor = if (dark) Color(0xff101218) else Color(0xfff5f7fb),
+                        left = 0f,
+                        top = 0f,
+                        width = size.width,
+                        height = size.height,
+                        cornerRadius = max(tl, max(tr, max(br, bl))),
+                        dark = dark,
+                        blurPx = effBlur,
+                        centerMag = 1f + optics.magnification + press * 0.03f,
+                        bevelMag = 1.14f + press * 0.04f,
+                        bevelPx = min(bevelPx * 0.72f, size.minDimension * 0.24f),
+                        press = press,
+                        isCard = optics.material == LiquidGlassMaterial.FROSTED,
+                        targetCoords = coordinates.value,
+                        drawShadowFirst = false,
+                    )
+                } else false
                 drawLiquidGlassFallback(
                     outline = outline,
                     rimOutline = rimOutline,
@@ -434,6 +461,7 @@ internal fun Modifier.liquidGlassSurface(
                     press = press,
                     frostVal = frostVal,
                     touch = touch,
+                    hasLiveBackdrop = hasLive,
                 )
             }
         }
@@ -475,19 +503,21 @@ private fun DrawScope.drawLiquidOutsideShadow(
         } else if (rounded != null) {
             val rr = rounded.roundRect
             val r = rr.topLeftCornerRadius.x.coerceAtMost(size.minDimension * 0.5f)
-            val spreadMax = blurPx * 0.55f
+            val spreadMax = blurPx * 0.65f
             drawIntoCanvas { canvas ->
-                for (step in 3 downTo 1) {
-                    val t = step / 3f
-                    val exp = spreadMax * t
-                    fallbackPaint.color = color.copy(alpha = (effA * (1.15f - t) * 0.42f).coerceIn(0f, 1f)).toArgb()
+                val steps = 6
+                for (step in steps downTo 1) {
+                    val t = step.toFloat() / steps.toFloat()
+                    val expPx = spreadMax * t
+                    val weight = kotlin.math.exp((-t * t * 2.1).toDouble()).toFloat()
+                    fallbackPaint.color = color.copy(alpha = (effA * weight * 0.34f).coerceIn(0f, 1f)).toArgb()
                     canvas.nativeCanvas.drawRoundRect(
-                        rr.left - exp * 0.2f,
-                        rr.top + offsetY + exp * 0.25f,
-                        rr.right + exp * 0.2f,
-                        rr.bottom + offsetY + exp * 0.7f,
-                        r + exp * 0.35f,
-                        r + exp * 0.35f,
+                        rr.left - expPx * 0.28f,
+                        rr.top + offsetY + expPx * 0.12f,
+                        rr.right + expPx * 0.28f,
+                        rr.bottom + offsetY + expPx * 0.78f,
+                        r + expPx * 0.38f,
+                        r + expPx * 0.38f,
                         fallbackPaint,
                     )
                 }
@@ -511,6 +541,7 @@ private fun DrawScope.drawLiquidGlassFallback(
     press: Float,
     frostVal: Float,
     touch: Offset,
+    hasLiveBackdrop: Boolean = false,
 ) {
     val baseFill = when (optics.material) {
         LiquidGlassMaterial.TINTED -> Brush.verticalGradient(
@@ -524,15 +555,24 @@ private fun DrawScope.drawLiquidGlassFallback(
                 ),
             ),
         )
-        LiquidGlassMaterial.FROSTED -> Brush.verticalGradient(
-            if (dark) listOf(Color(0xd8222630), Color(0xe6151820))
-            else listOf(Color(0xe6ffffff), Color(0xd8f1f4f9)),
-        )
-        LiquidGlassMaterial.CLEAR -> {
-            val frostAlpha = (0.14f + frostVal * 0.56f) * opacity
+        LiquidGlassMaterial.FROSTED -> {
+            val aTop = (if (hasLiveBackdrop) 0.58f else 0.88f) * opacity
+            val aBot = (if (hasLiveBackdrop) 0.68f else 0.86f) * opacity
             Brush.verticalGradient(
-                if (dark) listOf(Color.White.copy(alpha = frostAlpha * 0.35f), Color(0xff141822).copy(alpha = (0.48f + frostVal * 0.3f) * opacity))
-                else listOf(Color.White.copy(alpha = (0.36f + frostVal * 0.45f) * opacity), Color(0xffe8edf6).copy(alpha = frostAlpha)),
+                if (dark) listOf(Color(0xff222630).copy(alpha = aTop), Color(0xff151820).copy(alpha = aBot))
+                else listOf(Color.White.copy(alpha = aTop), Color(0xfff1f4f9).copy(alpha = aBot)),
+            )
+        }
+        LiquidGlassMaterial.CLEAR -> {
+            val frostAlpha = ((if (hasLiveBackdrop) 0.06f else 0.14f) + frostVal * 0.52f) * opacity
+            Brush.verticalGradient(
+                if (dark) listOf(
+                    Color.White.copy(alpha = frostAlpha * 0.30f),
+                    Color(0xff141822).copy(alpha = ((if (hasLiveBackdrop) 0.16f else 0.48f) + frostVal * 0.34f) * opacity),
+                ) else listOf(
+                    Color.White.copy(alpha = ((if (hasLiveBackdrop) 0.10f else 0.36f) + frostVal * 0.45f) * opacity),
+                    Color(0xffe8edf6).copy(alpha = frostAlpha),
+                ),
             )
         }
     }

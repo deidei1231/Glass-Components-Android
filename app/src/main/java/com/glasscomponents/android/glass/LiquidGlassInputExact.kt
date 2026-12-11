@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -443,19 +444,31 @@ private fun ExactErrorPill(
 
     val pillBg = if (dark) Color(0x29FF5C6C) else Color(0x1FCE2C3C)
     val pillText = if (dark) Color(0xFFFFA3AC) else Color(0xFFA12D39)
-    val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp > 0.25f) {
+    val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val blurMod = if (supportsBlur && blurDp > 0.25f) {
         Modifier.blur(blurDp.dp)
     } else {
         Modifier
+    }
+    val compatScale = if (!supportsBlur && leaving) {
+        1f + (scaleVal - 1f) * 0.55f
+    } else {
+        scaleVal
+    }
+    val compatAlpha = if (!supportsBlur && leaving) {
+        val a = alphaVal.coerceIn(0f, 1f)
+        a * a
+    } else {
+        alphaVal.coerceIn(0f, 1f)
     }
 
     Box(
         modifier = blurMod
             .graphicsLayer {
                 translationY = with(density) { yDp.dp.toPx() }
-                scaleX = scaleVal
-                scaleY = scaleVal
-                alpha = alphaVal.coerceIn(0f, 1f)
+                scaleX = compatScale
+                scaleY = compatScale
+                alpha = compatAlpha
             }
             .clip(CircleShape)
             .background(pillBg, CircleShape)
@@ -591,8 +604,9 @@ internal fun ExactLiquidGlassInput(
 
     val backdrop = LocalGlassBackdrop.current
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (backdrop != null || !clear)
+    val useCompatBackdrop = !useAgsl && backdrop != null && clear
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassInputDropletApi33.createShader() else null }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = if (useAgsl || useCompatBackdrop) rememberGraphicsLayer() else null
     val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val pressLightPointer = if (!enabled) Modifier else Modifier.pointerInput(animate) {
@@ -733,37 +747,40 @@ internal fun ExactLiquidGlassInput(
                         }
                     }
 
-                    // High-craft API 27–32 / no-backdrop fallback
+                    // High-craft API 26–32 / no-backdrop fallback with real gooey Bezier droplet bridge
                     if (!drewAgsl) {
-                        val bodyW = (w - pullPx).coerceAtLeast(h)
-                        val r = h * 0.5f
-                        val fill = if (clear) {
-                            if (dark) Color(0xff171717).copy(alpha = (0.22f + 0.68f * resolvedTint).coerceIn(0.20f, 0.92f))
-                            else Color.White.copy(alpha = (0.24f + 0.68f * resolvedTint).coerceIn(0.22f, 0.94f))
-                        } else {
-                            glassColor
-                        }
-                        val outlineCol = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
-                        drawRoundRect(fill, Offset.Zero, Size(bodyW, h), CornerRadius(r, r))
-                        drawRoundRect(outlineCol, Offset(0.5f, 0.5f), Size(bodyW - 1f, h - 1f), CornerRadius(r, r), style = Stroke(0.85.dp.toPx()))
-                        if (t > 0.01f) {
-                            val dropCx = w - r
-                            drawCircle(fill, radius = r, center = Offset(dropCx, r))
-                            drawCircle(outlineCol, radius = r - 0.5f, center = Offset(dropCx, r), style = Stroke(0.85.dp.toPx()))
-                        }
-                        if (lightVal > 0.01f) {
-                            drawRoundRect(
-                                Brush.radialGradient(
-                                    0f to Color.White.copy(alpha = 0.32f * lightVal),
-                                    1f to Color.Transparent,
-                                    center = anchor,
-                                    radius = max(bodyW, h) * 0.65f,
-                                ),
-                                Offset.Zero,
-                                Size(bodyW, h),
-                                CornerRadius(r, r),
+                        val gooeyPath = LiquidGlassGooeyPathCompat.buildPath(
+                            hostW = w,
+                            hostH = h,
+                            pullPx = pullPx,
+                            bridgePx = bridgePx,
+                            dropletVisible = t > 0.001f,
+                        )
+                        val hasLiveBackdrop = if (useCompatBackdrop) {
+                            drawCompatOpticalPathBackdrop(
+                                backdrop = backdrop,
+                                lensLayer = lensLayer,
+                                targetCoords = coordinates.value,
+                                surfaceColor = surfaceColor,
+                                path = gooeyPath,
+                                width = w,
+                                height = h,
+                                blurPx = blurPx,
+                                centerMag = 1.04f,
                             )
-                        }
+                        } else false
+                        drawCompatLiquidGlassPath(
+                            path = gooeyPath,
+                            width = w,
+                            height = h,
+                            clear = clear,
+                            tintColor = glassColor,
+                            frostCover = resolvedTint,
+                            dark = dark,
+                            hasLiveBackdrop = hasLiveBackdrop,
+                            anchor = anchor,
+                            lightStrength = lightVal,
+                        )
                     }
                 }
             },
@@ -875,6 +892,9 @@ internal fun ExactLiquidGlassInput(
                             .graphicsLayer {
                                 scaleX = crossScale
                                 scaleY = crossScale
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                                    rotationZ = -45f * (1f - crossProgress)
+                                }
                                 alpha = crossAlpha
                             },
                         colorFilter = ColorFilter.tint(fgColor),

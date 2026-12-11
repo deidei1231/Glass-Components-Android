@@ -15,10 +15,10 @@ android {
 
     defaultConfig {
         applicationId = "com.glasscomponents.android"
-        minSdk = 27
+        minSdk = 26
         targetSdk = 34
-        versionCode = providers.gradleProperty("glass.versionCode").getOrElse("2").toInt()
-        versionName = providers.gradleProperty("glass.versionName").getOrElse("0.1.1")
+        versionCode = providers.gradleProperty("glass.versionCode").getOrElse("3").toInt()
+        versionName = providers.gradleProperty("glass.versionName").getOrElse("0.1.2")
     }
 
     buildTypes {

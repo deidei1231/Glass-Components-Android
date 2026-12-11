@@ -16,7 +16,8 @@ Standalone Jetpack Compose + AGSL Liquid Glass component library and interactive
 ## Optical Rendering
 
 - **Android 13+ (API 33+)**: Real-time `RuntimeShader` (AGSL) + `RenderEffect` refraction, RGB chromatic dispersion, bevel height fields, smooth-union gooey droplets, and live `GraphicsLayer` backdrop capture (`GlassBackdropBox`).
-- **Android 8.1–12 (API 27–32)**: Graceful Canvas optical fallback preserving layout, animation physics, and contrast.
+- **Android 12–12L (API 31–32)**: Hardware `RenderEffect.createBlurEffect` Gaussian frost + live `GraphicsLayer` 2-zone optical bevel lens refraction + vibrancy boost + chromatic prism rim (`LiquidGlassCompat.kt`).
+- **Android 8.0–11 (API 26–30)**: Live hardware `GraphicsLayer` 2-zone optical bevel lens refraction + 4-tap radial optical bokeh frost + Bezier gooey droplet bridge + two-layer soft shadows (`BlurMaskFilter` on API 28–30, Gaussian rings on API 26–27).
 
 ## Build & Test
 

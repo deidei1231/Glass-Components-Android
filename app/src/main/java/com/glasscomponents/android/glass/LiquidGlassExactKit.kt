@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
@@ -198,7 +199,7 @@ internal fun ExactLiquidGlassTabs(
     val surfaceColor = GlassCanvas
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassExactLensApi33.createShader() else null }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = rememberGraphicsLayer()
     val localBackdrop = rememberGlassBackdrop()
 
     BoxWithConstraints(
@@ -397,18 +398,42 @@ internal fun ExactLiquidGlassTabs(
                         if (!drew) {
                             val left = cx - extX - lensW * 0.5f
                             val top = cy - extTop - lensH * 0.5f
-                            drawRoundRect(
-                                highlightColor.copy(alpha = 0.25f + 0.65f * frost),
-                                Offset(left, top),
-                                Size(lensW, lensH),
-                                CornerRadius(lensH * 0.5f, lensH * 0.5f),
+                            val r = lensH * 0.5f
+                            val pc = p.coerceIn(0f, 1f)
+                            val hasLive = drawCompatOpticalRoundRectBackdrop(
+                                backdrop = localBackdrop,
+                                lensLayer = lensLayer,
+                                surfaceColor = surfaceColor,
+                                left = left,
+                                top = top,
+                                width = lensW,
+                                height = lensH,
+                                cornerRadius = r,
+                                dark = dark,
+                                blurPx = 0f,
+                                centerMag = 1f + 0.08f * pc,
+                                bevelMag = 1.18f + 0.06f * pc,
+                                bevelPx = min(8.dp.toPx(), lensH * 0.25f),
+                                press = pc,
+                                isLocalBackdrop = true,
+                                drawShadowFirst = true,
+                                shadowAlphaScale = 0.85f * p.coerceIn(0.2f, 1f),
+                                shadowElevationScale = 0.95f,
                             )
-                            drawRoundRect(
-                                Color.White.copy(alpha = 0.85f),
-                                Offset(left, top),
-                                Size(lensW, lensH),
-                                CornerRadius(lensH * 0.5f, lensH * 0.5f),
-                                style = Stroke(1.2.dp.toPx()),
+                            drawCompatLiquidGlassSurface(
+                                left = left,
+                                top = top,
+                                width = lensW,
+                                height = lensH,
+                                cornerRadius = r,
+                                clear = true,
+                                tintColor = highlightColor,
+                                frostCover = frost,
+                                dark = dark,
+                                press = p.coerceIn(0f, 1f),
+                                hasLiveBackdrop = hasLive,
+                                drawShadow = !hasLive,
+                                shadowElevationScale = 0.95f,
                             )
                         }
                     }
@@ -456,8 +481,9 @@ internal fun ExactLiquidGlassCard(
     val shape = RoundedCornerShape(cornerRadius)
     val backdrop = LocalGlassBackdrop.current
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null && clear
+    val useCompatBackdrop = !useAgsl && backdrop != null && clear
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassCardExactApi33.createShader() else null }
-    val cardLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val cardLayer = if (useAgsl || useCompatBackdrop) rememberGraphicsLayer() else null
     val coords = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val surfaceColor = GlassCanvas
     val density = LocalDensity.current
@@ -495,18 +521,25 @@ internal fun ExactLiquidGlassCard(
                 onDrawBehind {
                     // When an animated backdrop moves behind the card, reading liveTick here repaints on every frame without recomposition.
                     liveTick?.invoke()
-                    // Two-layer soft drop shadow strictly outside the transparent card interior
-                    clipPath(maskPath, ClipOp.Difference) {
-                        if (nearPaint != null && farPaint != null) {
+                    // Two-layer soft drop shadow strictly outside the transparent card interior (API 26–34+)
+                    if (nearPaint != null && farPaint != null) {
+                        clipPath(maskPath, ClipOp.Difference) {
                             drawIntoCanvas { c ->
                                 c.nativeCanvas.drawRoundRect(2f, farDy, w - 2f, h + farDy, rPx, rPx, farPaint)
                                 c.nativeCanvas.drawRoundRect(1f, nearDy, w - 1f, h + nearDy, rPx, rPx, nearPaint)
                             }
-                        } else {
-                            translate(0f, 8.dp.toPx()) {
-                                drawOutline(outline, Color.Black.copy(alpha = if (dark) 0.24f else 0.08f))
-                            }
                         }
+                    } else {
+                        drawCompatOutsideRoundRectShadow(
+                            left = 0f,
+                            top = 0f,
+                            width = w,
+                            height = h,
+                            cornerRadius = rPx,
+                            dark = dark,
+                            alphaScale = 1.0f,
+                            elevationScale = 1.25f,
+                        )
                     }
 
                     var drew = false
@@ -558,18 +591,39 @@ internal fun ExactLiquidGlassCard(
                     }
 
                     if (!drew) {
-                        drawRoundRect(
-                            if (clear) tintColor.copy(alpha = (0.20f + 0.72f * effectiveTint).coerceIn(0.18f, 0.92f)) else tintedColor,
-                            Offset.Zero,
-                            Size(w, h),
-                            CornerRadius(rPx, rPx),
-                        )
-                        drawRoundRect(
-                            Color.White.copy(alpha = if (dark) 0.32f else 0.78f),
-                            Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
-                            Size(w - 1.dp.toPx(), h - 1.dp.toPx()),
-                            CornerRadius(rPx, rPx),
-                            style = Stroke(1.dp.toPx()),
+                        val hasLiveBackdrop = if (useCompatBackdrop) {
+                            drawCompatOpticalRoundRectBackdrop(
+                                backdrop = backdrop,
+                                lensLayer = cardLayer,
+                                surfaceColor = surfaceColor,
+                                left = 0f,
+                                top = 0f,
+                                width = w,
+                                height = h,
+                                cornerRadius = rPx,
+                                dark = dark,
+                                blurPx = blurPx.coerceAtLeast(if (effectiveTint > 0.15f) 2.5.dp.toPx() else 0f),
+                                centerMag = 1.038f,
+                                bevelMag = 1.15f,
+                                bevelPx = min(14.dp.toPx(), min(w, h) * 0.22f),
+                                isCard = true,
+                                targetCoords = coords.value,
+                                drawShadowFirst = false,
+                            )
+                        } else false
+                        drawCompatLiquidGlassSurface(
+                            left = 0f,
+                            top = 0f,
+                            width = w,
+                            height = h,
+                            cornerRadius = rPx,
+                            clear = clear,
+                            tintColor = tintColor,
+                            frostCover = effectiveTint,
+                            dark = dark,
+                            hasLiveBackdrop = hasLiveBackdrop,
+                            isCard = true,
+                            drawShadow = false,
                         )
                     }
                 }
@@ -754,7 +808,7 @@ internal fun ExactLiquidGlassSlider(
     val trackColor = if (dark) Color(0xff34353b) else Color(0xffc6c5c9)
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassExactLensApi33.createShader() else null }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = rememberGraphicsLayer()
     val localBackdrop = rememberGlassBackdrop()
 
     val restW = 34.dp
@@ -883,18 +937,44 @@ internal fun ExactLiquidGlassSlider(
                         if (!drew) {
                             val left = cx - curW * 0.5f
                             val top = h * 0.5f - curH * 0.5f
-                            drawRoundRect(
-                                Color.White.copy(alpha = 0.25f + 0.72f * frost),
-                                Offset(left, top),
-                                Size(curW, curH),
-                                CornerRadius(curH * 0.5f, curH * 0.5f),
-                            )
-                            drawRoundRect(
-                                Color.White.copy(alpha = 0.85f),
-                                Offset(left, top),
-                                Size(curW, curH),
-                                CornerRadius(curH * 0.5f, curH * 0.5f),
-                                style = Stroke(1.2.dp.toPx()),
+                            val r = curH * 0.5f
+                            val hasLive = if (pc > 0.04f) {
+                                drawCompatOpticalRoundRectBackdrop(
+                                    backdrop = localBackdrop,
+                                    lensLayer = lensLayer,
+                                    surfaceColor = surfaceColor,
+                                    left = left,
+                                    top = top,
+                                    width = curW,
+                                    height = curH,
+                                    cornerRadius = r,
+                                    dark = dark,
+                                    blurPx = 0f,
+                                    centerMag = 1f + 0.09f * pc,
+                                    bevelMag = 1.18f + 0.07f * pc,
+                                    bevelPx = min(7.dp.toPx(), curH * 0.26f),
+                                    press = pc,
+                                    isLocalBackdrop = true,
+                                    drawShadowFirst = true,
+                                    shadowAlphaScale = 0.75f + 0.25f * pc,
+                                    shadowElevationScale = 0.85f + 0.20f * pc,
+                                )
+                            } else false
+                            drawCompatLiquidGlassSurface(
+                                left = left,
+                                top = top,
+                                width = curW,
+                                height = curH,
+                                cornerRadius = r,
+                                clear = true,
+                                tintColor = Color.White,
+                                frostCover = frost,
+                                dark = dark,
+                                disabled = !enabled,
+                                press = pc,
+                                hasLiveBackdrop = hasLive,
+                                drawShadow = !hasLive,
+                                shadowElevationScale = 0.85f,
                             )
                         }
                     }
@@ -997,7 +1077,7 @@ internal fun ExactLiquidGlassSwitch(
     val trackOff = if (dark) Color(0xff34353b) else Color(0xffc6c5c9)
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val shader = remember(useAgsl) { if (useAgsl) LiquidGlassExactLensApi33.createShader() else null }
-    val lensLayer = if (useAgsl) rememberGraphicsLayer() else null
+    val lensLayer = rememberGraphicsLayer()
     val localBackdrop = rememberGlassBackdrop()
 
     val marginX = trackH * 0.75f
@@ -1148,18 +1228,44 @@ internal fun ExactLiquidGlassSwitch(
                         if (!drew) {
                             val left = cx - mX - curW * 0.5f
                             val top = h * 0.5f - curH * 0.5f
-                            drawRoundRect(
-                                Color.White.copy(alpha = 0.25f + 0.72f * frost),
-                                Offset(left, top),
-                                Size(curW, curH),
-                                CornerRadius(curH * 0.5f, curH * 0.5f),
-                            )
-                            drawRoundRect(
-                                Color.White.copy(alpha = 0.85f),
-                                Offset(left, top),
-                                Size(curW, curH),
-                                CornerRadius(curH * 0.5f, curH * 0.5f),
-                                style = Stroke(1.dp.toPx()),
+                            val r = curH * 0.5f
+                            val hasLive = if (pc > 0.04f) {
+                                drawCompatOpticalRoundRectBackdrop(
+                                    backdrop = localBackdrop,
+                                    lensLayer = lensLayer,
+                                    surfaceColor = surfaceColor,
+                                    left = left,
+                                    top = top,
+                                    width = curW,
+                                    height = curH,
+                                    cornerRadius = r,
+                                    dark = dark,
+                                    blurPx = 0f,
+                                    centerMag = 1f + 0.08f * pc,
+                                    bevelMag = 1.16f + 0.07f * pc,
+                                    bevelPx = min(6.dp.toPx(), curH * 0.26f),
+                                    press = pc,
+                                    isLocalBackdrop = true,
+                                    drawShadowFirst = true,
+                                    shadowAlphaScale = 0.75f + 0.25f * pc,
+                                    shadowElevationScale = 0.75f + 0.20f * pc,
+                                )
+                            } else false
+                            drawCompatLiquidGlassSurface(
+                                left = left,
+                                top = top,
+                                width = curW,
+                                height = curH,
+                                cornerRadius = r,
+                                clear = true,
+                                tintColor = Color.White,
+                                frostCover = frost,
+                                dark = dark,
+                                disabled = !enabled,
+                                press = pc,
+                                hasLiveBackdrop = hasLive,
+                                drawShadow = !hasLive,
+                                shadowElevationScale = 0.75f,
                             )
                         }
                     }
