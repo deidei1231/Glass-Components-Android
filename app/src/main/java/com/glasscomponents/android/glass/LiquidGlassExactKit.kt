@@ -180,7 +180,7 @@ internal fun ExactLiquidGlassTabs(
                 val b = stepExactSpring(openSpring, if (dragging || travelling) 1f else 0f, 22f, 0.66f, dt)
                 posVal = posSpring.x
                 openVal = openSpring.x
-                if (!dragging && !a && !b) break
+                if (!a && !b) break
             }
         }
     }
@@ -192,8 +192,9 @@ internal fun ExactLiquidGlassTabs(
         }
     }
 
+    val showActive by remember { androidx.compose.runtime.derivedStateOf { openVal < .35f } }
     val trackPadding = 4.dp
-    val totalHeight = size.itemHeight + trackPadding * 2
+    val totalHeight = maxOf(size.itemHeight, with(density) { (size.fontSizeSp + 6f).sp.toDp() }) + trackPadding * 2
     val trackColor = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
     val highlightColor = if (dark) Color(0xff404040) else Color.White
     val surfaceColor = GlassCanvas
@@ -275,26 +276,16 @@ internal fun ExactLiquidGlassTabs(
                 .background(trackColor, CircleShape)
                 .padding(trackPadding),
         ) {
-            val open = openVal
-            val restingAlpha = (1f - open * 2.6f).coerceIn(0f, 1f)
-            if (restingAlpha > 0.01f) {
-                val segPx = with(density) { segWidthDp.toPx() }
-                Box(
-                    Modifier
-                        .graphicsLayer {
-                            translationX = posVal * segPx
-                            alpha = restingAlpha
-                            shadowElevation = 1.5.dp.toPx()
-                            shape = CircleShape
-                        }
-                        .width(segWidthDp)
-                        .fillMaxHeight()
-                        .background(highlightColor, CircleShape),
-                )
-            }
+            val segPx = with(density) { segWidthDp.toPx() }
+            Box(Modifier.graphicsLayer {
+                translationX = posVal * segPx
+                alpha = (1f - openVal * 2.6f).coerceIn(0f, 1f)
+                shadowElevation = 1.5.dp.toPx()
+                shape = CircleShape
+            }.width(segWidthDp).fillMaxHeight().background(highlightColor, CircleShape))
             Row(Modifier.fillMaxSize()) {
                 options.forEachIndexed { idx, opt ->
-                    val isSelected = idx == active && open < 0.35f
+                    val isSelected = idx == active && showActive
                     val fg = when {
                         !enabled -> GlassMuted.copy(alpha = 0.45f)
                         isSelected -> if (dark) Color.White else Color(0xff171717)
@@ -324,6 +315,14 @@ internal fun ExactLiquidGlassTabs(
                             opt.label,
                             color = fg,
                             fontSize = size.fontSizeSp.sp,
+                            lineHeight = (size.fontSizeSp + 4f).sp,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                    androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                    androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                                ),
+                            ),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -333,7 +332,7 @@ internal fun ExactLiquidGlassTabs(
             }
         }
 
-        // Traveling swollen clear refracting glass lens overlay
+        // Sample the same track and labels for every tab strip.
         Box(
             Modifier
                 .fillMaxSize()
@@ -346,7 +345,7 @@ internal fun ExactLiquidGlassTabs(
                     val extX = ceil(segH * 0.9f)
                     val extTop = ceil(segH * 0.8f)
                     val extBot = ceil(segH * 1.2f)
-                    val canvasW = ceil(w + extX * 2f).toInt().coerceAtLeast(4)
+                    val canvasW = ceil(segW * 1.14f + extX * 2f).toInt().coerceAtLeast(4)
                     val canvasH = ceil(h + extTop + extBot).toInt().coerceAtLeast(4)
                     val dPx = density.density
                     onDrawBehind {
@@ -366,7 +365,7 @@ internal fun ExactLiquidGlassTabs(
                                 shader = shader,
                                 canvasW = canvasW.toFloat(),
                                 canvasH = canvasH.toFloat(),
-                                centerX = cx,
+                                centerX = canvasW * .5f,
                                 centerY = cy,
                                 halfW = lensW * 0.5f,
                                 halfH = lensH * 0.5f,
@@ -379,19 +378,20 @@ internal fun ExactLiquidGlassTabs(
                                 color = highlightColor,
                                 frostEdgeColor = if (dark) Color(0xff2e2e32) else Color(0xffe9ebef),
                                 dark = dark,
-                                refractOverride = 37f * p.coerceIn(0.2f, 1.15f),
+                                refractOverride = 22f * p.coerceIn(0.2f, 1.15f),
                                 bevelOverride = 56f,
-                                dispersion = 0.14f,
+                                dispersion = 0.08f,
                                 magnification = 0.08f * p.coerceIn(0f, 1f),
                                 unitOverride = unit,
                             )
                             if (eff != null) {
                                 lensLayer.renderEffect = eff
+                                val originX = cx - extX - canvasW * .5f
                                 lensLayer.record(IntSize(canvasW, canvasH)) {
                                     drawRect(surfaceColor)
-                                    translate(extX, extTop) { drawLayer(localBackdrop.layer) }
+                                    translate(-originX, extTop) { drawLayer(localBackdrop.layer) }
                                 }
-                                translate(-extX, -extTop) { drawLayer(lensLayer) }
+                                translate(originX, -extTop) { drawLayer(lensLayer) }
                                 drew = true
                             }
                         }
@@ -417,8 +417,8 @@ internal fun ExactLiquidGlassTabs(
                                 press = pc,
                                 isLocalBackdrop = true,
                                 drawShadowFirst = true,
-                                shadowAlphaScale = 0.85f * p.coerceIn(0.2f, 1f),
-                                shadowElevationScale = 0.95f,
+                                shadowAlphaScale = .85f * p.coerceIn(.2f, 1f),
+                                shadowElevationScale = .95f,
                             )
                             drawCompatLiquidGlassSurface(
                                 left = left,
@@ -467,6 +467,7 @@ internal fun ExactLiquidGlassCard(
     tintedColor: Color = Color(0xff0ea5e9),
     contentPadding: PaddingValues = PaddingValues(20.dp),
     liveTick: (() -> Float)? = null,
+    compactShadow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = glassIsDark
@@ -489,7 +490,10 @@ internal fun ExactLiquidGlassCard(
     val density = LocalDensity.current
 
     Column(
-        modifier
+        modifier.then(if (compactShadow) Modifier.graphicsLayer {
+            this.shape = shape
+            shadowElevation = 3.dp.toPx()
+        } else Modifier)
             .onGloballyPositioned { coords.value = it }
             .drawWithCache {
                 val w = this.size.width
@@ -522,14 +526,14 @@ internal fun ExactLiquidGlassCard(
                     // When an animated backdrop moves behind the card, reading liveTick here repaints on every frame without recomposition.
                     liveTick?.invoke()
                     // Two-layer soft drop shadow strictly outside the transparent card interior (API 26–34+)
-                    if (nearPaint != null && farPaint != null) {
+                    if (!compactShadow && nearPaint != null && farPaint != null) {
                         clipPath(maskPath, ClipOp.Difference) {
                             drawIntoCanvas { c ->
                                 c.nativeCanvas.drawRoundRect(2f, farDy, w - 2f, h + farDy, rPx, rPx, farPaint)
                                 c.nativeCanvas.drawRoundRect(1f, nearDy, w - 1f, h + nearDy, rPx, rPx, nearPaint)
                             }
                         }
-                    } else {
+                    } else if (!compactShadow) {
                         drawCompatOutsideRoundRectShadow(
                             left = 0f,
                             top = 0f,
@@ -741,10 +745,10 @@ private object LiquidGlassCardExactApi33 {
         }
     """
 
-    fun createShader(): RuntimeShader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
+    fun createShader(): Shader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
 
     fun createEffect(
-        shader: RuntimeShader,
+        shader: Shader,
         canvasW: Float,
         canvasH: Float,
         cardW: Float,
@@ -760,6 +764,7 @@ private object LiquidGlassCardExactApi33 {
         density: Float,
         blurPx: Float,
     ) = runCatching {
+        shader as RuntimeShader
         shader.setFloatUniform("uCanvas", canvasW, canvasH)
         shader.setFloatUniform("uCardSize", cardW, cardH)
         shader.setFloatUniform("uPad", pad)

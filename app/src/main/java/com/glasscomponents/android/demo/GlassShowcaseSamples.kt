@@ -65,7 +65,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "GlassButton · 1:1 液态玻璃按钮",
         shortTitle = "液态按钮",
         englishName = "GlassButton",
-        tagline = "边缘折射色散、指尖高光与凝胶拖拽",
+        tagline = "点击、长按与拖动反馈",
         category = ShowcaseCategory.INTERACTION,
         iconRes = R.drawable.chat_play,
         accentColor = Color(0xff007aff),
@@ -82,7 +82,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "GlassButtonGroup · 1:1 液态玻璃按钮组",
         shortTitle = "按钮组与菜单",
         englishName = "ButtonGroup",
-        tagline = "共享单透镜、320ms 展开文字与流动菜单",
+        tagline = "组合按钮，展开更多操作",
         category = ShowcaseCategory.INTERACTION,
         iconRes = R.drawable.call_more,
         accentColor = Color(0xff5e5ce6),
@@ -104,7 +104,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "GlassInput · 1:1 液态玻璃输入框",
         shortTitle = "液滴输入框",
         englishName = "GlassInput",
-        tagline = "平滑液滴分离清除与抖动校验胶囊",
+        tagline = "输入、清除与错误提示",
         category = ShowcaseCategory.INTERACTION,
         iconRes = R.drawable.lg_mail,
         accentColor = Color(0xff0ea5e9),
@@ -125,7 +125,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "GlassTabs · 1:1 游走玻璃透镜分页",
         shortTitle = "游走分页",
         englishName = "GlassTabs",
-        tagline = "拖动与点击跨项游走折射玻璃透镜",
+        tagline = "点击或滑动切换选项",
         category = ShowcaseCategory.SURFACE,
         iconRes = R.drawable.settings_display,
         accentColor = Color(0xff8b5cf6),
@@ -140,7 +140,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "GlassCard · 1:1 磨砂折射玻璃卡片",
         shortTitle = "折射卡片",
         englishName = "GlassCard",
-        tagline = "四边 1/4 圆厚倒角折射与棱镜高光",
+        tagline = "为内容添加玻璃背景",
         category = ShowcaseCategory.SURFACE,
         iconRes = R.drawable.lg_archive,
         accentColor = Color(0xffec4899),
@@ -157,7 +157,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "RangeSlider · 1:1 液态玻璃滑块",
         shortTitle = "透镜滑块",
         englishName = "RangeSlider",
-        tagline = "静止磨砂胶囊、按压胀大为透明折射透镜",
+        tagline = "拖动滑块调节数值",
         category = ShowcaseCategory.FORM,
         iconRes = R.drawable.settings_arrow,
         accentColor = Color(0xff10b981),
@@ -173,7 +173,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "Switch · 1:1 液态玻璃开关",
         shortTitle = "液态开关",
         englishName = "GlassSwitch",
-        tagline = "轻甩跨轨折射透镜 · 含曜石黑款式",
+        tagline = "点击或轻扫切换状态",
         category = ShowcaseCategory.FORM,
         iconRes = R.drawable.channel_selected,
         accentColor = Color(0xff171717),
@@ -188,7 +188,7 @@ internal val labLiquidGlassSamples = listOf(
         title = "DateReel · 1:1 3D 惯性日期滚轮",
         shortTitle = "3D 日期滚轮",
         englishName = "DateReel",
-        tagline = "20° 圆柱透视鼓面与橡皮筋越界回弹",
+        tagline = "滚动选择日期和时间",
         category = ShowcaseCategory.FORM,
         iconRes = R.drawable.record_clock,
         accentColor = Color(0xfff59e0b),
@@ -198,7 +198,7 @@ internal val labLiquidGlassSamples = listOf(
         initial = LabDraft(),
         draw = { draft, report -> LabExactGlassDateReel(draft, report) },
     ),
-)
+) + popupSamples + actionSamples + controlSamples + feedbackSamples
 
 @Composable
 private fun LabSectionCaption(title: String, hint: String) {
@@ -1080,13 +1080,13 @@ private fun LabExactGlassButtonGroup(draft: LabDraft, report: (String) -> Unit) 
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "Hero · GlassButtonGroup (glass-button-group-basic)",
+                    "组合操作",
                     color = GlassInk,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "点按任意项整块玻璃膨胀发光；点 Back/Snooze 320ms 展开文字（触屏保持 1.2s）；点 … 玻璃流动变形为菜单",
+                    "按住图标展开名称，松开后收回。",
                     color = GlassMuted,
                     fontSize = 11.5.sp,
                 )
@@ -1114,7 +1114,7 @@ private fun LabExactGlassButtonGroup(draft: LabDraft, report: (String) -> Unit) 
                     Modifier.fillMaxSize().padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val showWords = maxWidth >= 320.dp
+                    val showWords = maxWidth >= 392.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.1f
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1132,7 +1132,7 @@ private fun LabExactGlassButtonGroup(draft: LabDraft, report: (String) -> Unit) 
                                 ExactLiquidGlassButtonGroupItem(
                                     onClick = { report("Back") },
                                     iconRes = R.drawable.ui_back,
-                                    reveal = "Back",
+                                    reveal = "返回",
                                 )
                             }
 
@@ -1152,13 +1152,13 @@ private fun LabExactGlassButtonGroup(draft: LabDraft, report: (String) -> Unit) 
                                     },
                                     iconRes = R.drawable.lg_archive,
                                     label = if (showWords) (if (archived) "Archived" else "Archive") else null,
-                                    reveal = if (!showWords) "Archive" else null,
+                                    reveal = if (!showWords) (if (archived) "已归档" else "归档") else null,
                                 )
                                 ExactLiquidGlassButtonGroupItem(
                                     onClick = { report("Report") },
                                     iconRes = R.drawable.lg_flag,
                                     label = if (showWords) "Report" else null,
-                                    reveal = if (!showWords) "Report" else null,
+                                    reveal = if (!showWords) "举报" else null,
                                 )
                             }
 
@@ -1173,7 +1173,7 @@ private fun LabExactGlassButtonGroup(draft: LabDraft, report: (String) -> Unit) 
                                 ExactLiquidGlassButtonGroupItem(
                                     onClick = { report("Snooze") },
                                     iconRes = R.drawable.record_clock,
-                                    reveal = "Snooze",
+                                    reveal = "稍后",
                                 )
                             }
 
@@ -1383,10 +1383,13 @@ private fun LabExactGlassInput(draft: LabDraft, report: (String) -> Unit) {
     }
 
     LabStack {
-        LabSectionCaption(
-            "Hero · GlassInput + Validation (glass-input-basic)",
-            "1:1 复刻官网邮箱订阅示例：空值或非法邮箱触发 200ms 整组抖动与红底模糊弹跳错误胶囊；合法邮箱提交后按钮逐字切换 Subscribed",
+        var quickText by remember { mutableStateOf("") }
+        ExactLiquidGlassInput(
+            value = quickText, onValueChange = { quickText = it },
+            placeholder = "输入文字，试试右侧清除按钮", modifier = Modifier.fillMaxWidth(),
+            tint = heroTint,
         )
+        LabSectionCaption("邮箱订阅", "输入邮箱并提交，查看校验和错误提示。")
         GlassBackdropBox(
             modifier = Modifier
                 .fillMaxWidth()

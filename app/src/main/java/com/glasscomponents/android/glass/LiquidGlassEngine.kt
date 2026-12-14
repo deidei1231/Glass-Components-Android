@@ -769,10 +769,10 @@ internal object LiquidGlassOpticalApi33 {
         }
     """
 
-    fun createShader(): RuntimeShader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
+    fun createShader(): Shader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
 
     fun createEffect(
-        shader: RuntimeShader,
+        shader: Shader,
         width: Float,
         height: Float,
         corners: FloatArray,
@@ -794,6 +794,7 @@ internal object LiquidGlassOpticalApi33 {
         opacity: Float,
         blurPx: Float,
     ) = runCatching {
+        shader as RuntimeShader
         shader.setFloatUniform("size", width, height)
         shader.setFloatUniform("corners", corners[0], corners[1], corners[2], corners[3])
         shader.setFloatUniform("bevel", bevelPx)
@@ -929,10 +930,10 @@ internal object LiquidGlassGooeyApi33 {
         }
     """
 
-    fun createShader(): RuntimeShader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
+    fun createShader(): Shader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
 
     fun createEffect(
-        shader: RuntimeShader,
+        shader: Shader,
         width: Float,
         height: Float,
         bodyLeft: Float,
@@ -952,6 +953,7 @@ internal object LiquidGlassGooeyApi33 {
         press: Float,
         blurPx: Float = 0f,
     ) = runCatching {
+        shader as RuntimeShader
         shader.setFloatUniform("size", width, height)
         shader.setFloatUniform("bodyRect", bodyLeft, bodyTop, bodyRight, bodyBottom)
         shader.setFloatUniform("bodyRadius", bodyRadius)

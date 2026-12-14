@@ -190,7 +190,7 @@ internal fun DrawScope.drawCompatOpticalRoundRectBackdrop(
     val outerPath = Path().apply {
         addRoundRect(RoundRect(left, top, left + width, top + height, CornerRadius(r, r)))
     }
-    val effBevel = bevelPx.coerceIn(2f, min(width, height) * 0.36f)
+    val effBevel = bevelPx.coerceAtLeast(2f).coerceAtMost(min(width, height) * 0.36f)
     val hasBevelRing = width > effBevel * 2.4f && height > effBevel * 2.4f
     val bevelRingPath = if (hasBevelRing) {
         val innerR = (r - effBevel * 0.72f).coerceAtLeast(1f)
@@ -233,13 +233,15 @@ internal fun DrawScope.drawCompatOpticalRoundRectBackdrop(
     }
 
     // 1. Record magnified center lens (+ multi-tap optical frost softening on API 26–30 when blurPx > 1.2f)
+    // Resolve density outside record(). The nested CanvasDrawScope can point back to itself on API 29.
+    val maxTap = 10.dp.toPx()
     lensLayer.record(IntSize(recW, recH)) {
         drawRect(surfaceColor)
         replayBackdrop(centerMag)
 
         if (!supportsGpuBlur && blurPx > 1.2f) {
             // Smooth 4-tap radial optical bokeh frost on Android 8–11 (zero Bitmap readback)
-            val tapDist = (blurPx * 0.62f).coerceIn(1.2f, 10.dp.toPx())
+            val tapDist = (blurPx * 0.62f).coerceIn(1.2f, maxTap)
             val boundsRect = Rect(0f, 0f, width, height)
             val tapPaint = if (blurPx > 6f) CompatOpticalCache.frostTapPaintStrong else CompatOpticalCache.frostTapPaint
             val offsets = arrayOf(
@@ -371,11 +373,12 @@ internal fun DrawScope.drawCompatOpticalPathBackdrop(
         }
     }
 
+    val maxTap = 8.dp.toPx()
     lensLayer.record(IntSize(recW, recH)) {
         drawRect(surfaceColor)
         replay()
         if (!supportsGpuBlur && blurPx > 1.2f) {
-            val tapDist = (blurPx * 0.55f).coerceIn(1.2f, 8.dp.toPx())
+            val tapDist = (blurPx * 0.55f).coerceIn(1.2f, maxTap)
             val boundsRect = Rect(0f, 0f, width, height)
             val offsets = arrayOf(
                 Offset(-tapDist, -tapDist * 0.7f),

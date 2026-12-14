@@ -8,7 +8,7 @@ import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -137,11 +137,11 @@ internal object ExactGlassInputMath {
     const val APART = 1f + DROPLET_GAP
 
     /** SPRINGS.dropletOut: slow pinch-off with subtle overshoot. */
-    const val DROPLET_OUT_OMEGA = 5f
+    const val DROPLET_OUT_OMEGA = 13.5f
     const val DROPLET_OUT_ZETA = 0.72f
     /** SPRINGS.dropletIn: snappy melt back into the body. */
-    const val DROPLET_IN_OMEGA = 13f
-    const val DROPLET_IN_ZETA = 0.70f
+    const val DROPLET_IN_OMEGA = 20f
+    const val DROPLET_IN_ZETA = 0.85f
 
     /** INPUT_SHAKE: Lué Studio's exact horizontal shake keyframes (dp) and timing. */
     val SHAKE_KEYFRAMES_DP = floatArrayOf(0f, -2f, 2f, -2f, 2f, 0f)
@@ -494,10 +494,8 @@ private fun ExactErrorPill(
  * - Frosted liquid glass capsule (`tint = 0.74`, `blur = 3.5dp`, `0.85dp` subtle hairline outline,
  *   vivid 2x optical saturation, soft flush drop shadow, `swell = false` — lights softly where tapped).
  * - When [clearable] is true and [value] is non-empty, a circular clear-button droplet pinches off
- *   the trailing end through an AGSL smooth-union (`melt`) gooey liquid bridge (`SPRINGS.dropletOut`:
- *   `omega = 5, zeta = 0.72`), revealing the `×` icon out of a 6dp blur (`delay 150ms`, `300ms`).
- * - Clicking the droplet clears the value, keeps focus on the field, and melts the droplet back in
- *   (`SPRINGS.dropletIn`: `omega = 13, zeta = 0.70`) without bulging the pill's end!
+ *   the trailing end through an AGSL smooth union. The icon and spacer follow the same spring.
+ * - Clearing keeps focus and reverses the liquid bridge.
  */
 @Composable
 internal fun ExactLiquidGlassInput(
@@ -509,7 +507,7 @@ internal fun ExactLiquidGlassInput(
     start: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     clearable: Boolean = true,
-    clearLabel: String = "Clear",
+    clearLabel: String = "清空输入",
     material: LiquidGlassMaterial = LiquidGlassMaterial.CLEAR,
     tint: Float = 0.74f,
     blur: Dp = 3.5.dp,
@@ -545,62 +543,24 @@ internal fun ExactLiquidGlassInput(
 
     val out = clearable && value.isNotEmpty() && enabled && !readOnly
 
-    // Frame-stepped exact droplet spring (SPRINGS.dropletOut / SPRINGS.dropletIn + closing cap)
-    val dropSpring = remember { ExactSpringState(if (out) 1f else 0f, 0f) }
-    var dropVal by remember { mutableFloatStateOf(if (out) 1f else 0f) }
-    var closingVal by remember { mutableFloatStateOf(if (out) 0f else 1f) }
-    var dropSimJob by remember { mutableStateOf<Job?>(null) }
-
-    LaunchedEffect(out, animate) {
-        dropSimJob?.cancel()
-        if (!animate) {
-            dropSpring.x = if (out) 1f else 0f
-            dropSpring.v = 0f
-            dropVal = dropSpring.x
-            closingVal = if (out) 0f else 1f
-            return@LaunchedEffect
-        }
-        dropSimJob = launch {
-            var lastNanos = withFrameNanos { it }
-            while (true) {
-                val now = withFrameNanos { it }
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.04f)
-                lastNanos = now
-                val target = if (out) 1f else 0f
-                val omega = if (out) ExactGlassInputMath.DROPLET_OUT_OMEGA else ExactGlassInputMath.DROPLET_IN_OMEGA
-                val zeta = if (out) ExactGlassInputMath.DROPLET_OUT_ZETA else ExactGlassInputMath.DROPLET_IN_ZETA
-                val moving = stepExactSpring(dropSpring, target, omega, zeta, dt)
-                closingVal = (closingVal + (if (out) -1f else 1f) * dt * 12f).coerceIn(0f, 1f)
-                dropVal = dropSpring.x.coerceIn(0f, 1.06f)
-                val closingDone = if (out) closingVal <= 0.001f else closingVal >= 0.999f
-                if (!moving && closingDone) break
-            }
-        }
-    }
+    var focused by remember { mutableStateOf(false) }
+    val highlight = animateFloatAsState(if (focused && enabled) .34f else 0f,
+        tween(if (animate) 180 else 0), label = "input-focus")
+    val omega = if (out) ExactGlassInputMath.DROPLET_OUT_OMEGA else ExactGlassInputMath.DROPLET_IN_OMEGA
+    val damping = if (out) ExactGlassInputMath.DROPLET_OUT_ZETA else ExactGlassInputMath.DROPLET_IN_ZETA
+    val dropVal by animateFloatAsState(if (out) 1f else 0f,
+        if (animate) androidx.compose.animation.core.spring(damping, omega * omega)
+        else tween(0), label = "input-drop")
+    val closingVal = if (out) 0f else 1f
 
     // Fingertip light on press (swell = false: glass stays completely still, only lights where touched!)
     val lightAnim = remember { Animatable(0f) }
     var touchAnchor by remember { mutableStateOf<Offset?>(null) }
     var lightJob by remember { mutableStateOf<Job?>(null) }
 
-    // Trailing spacer pulls text back as the glass body retracts from the droplet (`duration-300`)
-    val spacerTarget = if (out) size.height * ExactGlassInputMath.APART - size.padH * 0.5f else 0.dp
-    val spacerWidth by animateDpAsState(
-        targetValue = spacerTarget.coerceAtLeast(0.dp),
-        animationSpec = if (animate) tween(300, easing = ExactGlassInputMath.DROPLET_EASING) else tween(0),
-        label = "input-droplet-spacer",
-    )
-
-    // Cross icon enter (delay 150ms, 300ms) / exit (150ms): scale 0.4 <-> 1, opacity 0 <-> 0.7, blur 6dp <-> 0
-    val crossProgress by animateFloatAsState(
-        targetValue = if (out) 1f else 0f,
-        animationSpec = when {
-            !animate -> tween(0)
-            out -> tween(durationMillis = 300, delayMillis = 150, easing = ExactGlassInputMath.DROPLET_EASING)
-            else -> tween(durationMillis = 150, easing = ExactGlassInputMath.DROPLET_EASING)
-        },
-        label = "input-cross-reveal",
-    )
+    // Keep text, clear affordance and the shader on one clock, including reversals.
+    val spacerWidth = size.height * ExactGlassInputMath.APART * dropVal.coerceIn(0f, 1.06f)
+    val crossProgress = ((dropVal - .42f) / .58f).coerceIn(0f, 1f)
 
     val backdrop = LocalGlassBackdrop.current
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (backdrop != null || !clear)
@@ -659,7 +619,7 @@ internal fun ExactLiquidGlassInput(
                         ExactGlassInputMath.dropletBridgePx(h, pullPx, t, closingVal)
                     } else 0f
                     val anchor = touchAnchor ?: Offset(w * 0.5f, h * 0.5f)
-                    val lightVal = lightAnim.value.coerceIn(0f, 1f)
+                    val lightVal = max(highlight.value, lightAnim.value).coerceIn(0f, 1f)
                     var drewAgsl = false
 
                     if (useAgsl && shader != null && lensLayer != null) {
@@ -822,7 +782,7 @@ internal fun ExactLiquidGlassInput(
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(focusRequester),
+                        .focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
                     enabled = enabled,
                     readOnly = readOnly,
                     singleLine = true,
@@ -831,7 +791,7 @@ internal fun ExactLiquidGlassInput(
                         fontSize = size.textSizeSp.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    cursorBrush = SolidColor(fgColor),
+                    cursorBrush = SolidColor(if (clear && focused) Color(0xff298bff) else fgColor),
                     keyboardOptions = keyboardOptions,
                     keyboardActions = keyboardActions,
                     visualTransformation = visualTransformation,
@@ -842,7 +802,7 @@ internal fun ExactLiquidGlassInput(
                     end()
                 }
             }
-            if (clearable && spacerWidth > 0.dp) {
+            if (clearable && spacerWidth > 8.dp) {
                 Spacer(Modifier.width((spacerWidth - 8.dp).coerceAtLeast(0.dp)))
             }
         }
@@ -851,12 +811,6 @@ internal fun ExactLiquidGlassInput(
         if (clearable) {
             val crossScale = 0.4f + 0.6f * crossProgress
             val crossAlpha = 0.70f * crossProgress
-            val crossBlurDp = ((1f - crossProgress) * 6f).dp
-            val crossBlurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && crossBlurDp.value > 0.25f) {
-                Modifier.blur(crossBlurDp)
-            } else {
-                Modifier
-            }
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -887,7 +841,7 @@ internal fun ExactLiquidGlassInput(
                     Image(
                         painter = painterResource(R.drawable.ui_close),
                         contentDescription = null,
-                        modifier = crossBlurMod
+                        modifier = Modifier
                             .size(size.iconSize)
                             .graphicsLayer {
                                 scaleX = crossScale
@@ -980,8 +934,8 @@ internal object LiquidGlassInputDropletApi33 {
 
             // 1. Flush soft two-layer outside shadow matching OPTICS (shadow=1.74, soft=4.17, offset=1.82, flush=true)
             float shBase = 0.12 * 0.55 * 1.74 * (uDark > 0.5 ? 1.55 : 1.0);
-            float shSoft = 34.0 * 0.60 * 2.15;
-            float shOff = 22.0 * 0.50 * 1.82;
+            float shSoft = 20.0;
+            float shOff = 8.0;
             float vFade = smoothstep(-0.25, 0.85, ny) * 0.86 + 0.14;
             float outside = smoothstep(-2.0, 10.0, dist);
             float nearS = 1.0 - smoothstep(-4.0, shSoft, bodyShape(local - float2(0.0, shOff * 0.55)));
@@ -1081,10 +1035,10 @@ internal object LiquidGlassInputDropletApi33 {
         }
     """
 
-    fun createShader(): RuntimeShader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
+    fun createShader(): Shader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
 
     fun createEffect(
-        shader: RuntimeShader,
+        shader: Shader,
         canvasW: Float,
         canvasH: Float,
         centerX: Float,
@@ -1105,6 +1059,7 @@ internal object LiquidGlassInputDropletApi33 {
         dark: Boolean,
         blurPx: Float,
     ) = runCatching {
+        shader as RuntimeShader
         val hPx = max(hostH, 2f)
         val unit = hPx / 120f
         val dPx = 1f / max(unit, 1e-3f)

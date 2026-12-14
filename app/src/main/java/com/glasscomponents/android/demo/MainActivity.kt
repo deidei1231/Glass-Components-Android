@@ -15,8 +15,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,7 +23,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,7 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +56,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,7 +68,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
+import com.glasscomponents.android.glass.resolveGlassSurfaceAlpha
+import com.glasscomponents.android.glass.GlassSecondary
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -97,6 +97,7 @@ import com.glasscomponents.android.glass.ExactLiquidGlassMenuButtonGroup
 import com.glasscomponents.android.glass.ExactLiquidGlassSlider
 import com.glasscomponents.android.glass.ExactLiquidGlassTabs
 import com.glasscomponents.android.glass.GlassBackdropBox
+import com.glasscomponents.android.glass.GlassOverlayHost
 import com.glasscomponents.android.glass.GlassCanvas
 import com.glasscomponents.android.glass.GlassInk
 import com.glasscomponents.android.glass.GlassMuted
@@ -105,9 +106,6 @@ import com.glasscomponents.android.glass.ProvideGlassTheme
 import com.glasscomponents.android.glass.glassIsDark
 import com.glasscomponents.android.glass.rememberGlassHaptic
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -186,7 +184,6 @@ private val panelEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 @Composable
 private fun GlassComponentsApp(preferences: SharedPreferences) {
-    val scope = rememberCoroutineScope()
     val view = LocalView.current
 
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -203,17 +200,7 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
     var showTransparencyBar by rememberSaveable { mutableStateOf(false) }
     var showDetailOptions by rememberSaveable { mutableStateOf(false) }
 
-    var toastMessage by remember { mutableStateOf<String?>(null) }
-    var toastJob by remember { mutableStateOf<Job?>(null) }
-
-    val report: (String) -> Unit = { message ->
-        toastJob?.cancel()
-        toastMessage = message
-        toastJob = scope.launch {
-            delay(1850L)
-            toastMessage = null
-        }
-    }
+    val report: (String) -> Unit = {} // Only the Message and Toast samples own transient feedback.
 
     fun setDarkMode(next: Boolean) {
         dark = next
@@ -292,7 +279,7 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
                     modifier = Modifier.fillMaxSize(),
                     background = { ShowcaseBackdropScene(backdropIndex, glassIsDark) },
                     overlays = {
-                        Box(Modifier.fillMaxSize()) {
+                        GlassOverlayHost(Modifier.fillMaxSize()) {
                             if (selected == null) {
                                 // Main toC shell: Top bar + Content + Floating Bottom Glass Tabs
                                 Column(
@@ -346,14 +333,14 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
                                                 onQueryChange = { query = it },
                                                 categoryIndex = categoryIndex,
                                                 onCategoryChange = { categoryIndex = it },
-                                                bottomInset = 98.dp,
+                                                bottomInset = 12.dp,
                                                 onOpenSample = { sample ->
                                                     selectedId = sample.id
                                                     showDetailOptions = false
                                                 },
                                             )
                                             1 -> GlassPlaygroundScreen(
-                                                bottomInset = 98.dp,
+                                                bottomInset = 12.dp,
                                                 report = report,
                                             )
                                             else -> GlassAppearanceStudioScreen(
@@ -367,32 +354,30 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
                                                 onResetTransparency = ::resetCustomTransparency,
                                                 fontScale = fontScale,
                                                 onFontScaleChange = ::setAppFontScale,
-                                                bottomInset = 98.dp,
+                                                bottomInset = 12.dp,
                                                 report = report,
                                             )
                                         }
                                     }
-                                }
 
-                                // Floating Liquid Glass Bottom Dock
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    ExactLiquidGlassTabs(
-                                        options = listOf(
-                                            ExactGlassTabOption("组件库", R.drawable.settings_display),
-                                            ExactGlassTabOption("体验馆", R.drawable.chat_play),
-                                            ExactGlassTabOption("外观", if (dark) R.drawable.v12_theme_moon else R.drawable.v12_theme_sun),
-                                        ),
-                                        selectedIndex = activeTab,
-                                        onSelect = { activeTab = it },
-                                        size = ExactGlassTabsSize.LG,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ExactLiquidGlassTabs(
+                                            options = listOf(
+                                                ExactGlassTabOption("组件库"),
+                                                ExactGlassTabOption("体验馆"),
+                                                ExactGlassTabOption("外观"),
+                                            ),
+                                            selectedIndex = activeTab,
+                                            onSelect = { activeTab = it },
+                                            size = ExactGlassTabsSize.LG,
+                                        )
+                                    }
                                 }
                             } else {
                                 // Polished Component Detail Page
@@ -478,33 +463,6 @@ private fun GlassComponentsApp(preferences: SharedPreferences) {
                                     }
                                 }
                             }
-
-                            // Floating Liquid Glass Pill Toast
-                            AnimatedVisibility(
-                                visible = toastMessage != null,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .statusBarsPadding()
-                                    .padding(top = 64.dp, start = 24.dp, end = 24.dp),
-                                enter = fadeIn(tween(180)) + slideInVertically(tween(240, easing = panelEasing)) { -it / 2 },
-                                exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 2 },
-                            ) {
-                                val msg = toastMessage.orEmpty()
-                                ExactLiquidGlassCard(
-                                    cornerRadius = 999.dp,
-                                    blur = 4.dp,
-                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                                ) {
-                                    Text(
-                                        text = msg,
-                                        color = GlassInk,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
                         }
                     },
                 )
@@ -531,10 +489,10 @@ private fun HomeTopHeader(
         else -> "外观与透明度"
     }
     val subtitle = when {
-        customTransparency -> "自定义通透度 ${(transparency * 100).roundToInt()}% · ${showcaseBackdrops[backdropIndex]}"
-        activeTab == 0 -> "${labLiquidGlassSamples.size} 个光学折射组件 · Android Compose"
-        activeTab == 1 -> "全部组件协同交互示范"
-        else -> "实时调节玻璃透明度、外观与背景"
+        customTransparency -> "${showcaseBackdrops[backdropIndex]} · 通透度 ${(transparency * 100).roundToInt()}%"
+        activeTab == 0 -> "${labLiquidGlassSamples.size} 个组件"
+        activeTab == 1 -> "组合示例"
+        else -> "主题、背景与字号"
     }
 
     Row(
@@ -554,7 +512,7 @@ private fun HomeTopHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (activeTab != 0) Text(
                 text = subtitle,
                 color = GlassMuted,
                 fontSize = 12.sp,
@@ -576,6 +534,7 @@ private fun HomeTopHeader(
                 )
             }
             ExactLiquidGlassMenuButtonGroup(
+                useOverlayHost = true,
                 iconRes = R.drawable.call_more,
                 contentDescriptionText = "更多菜单",
                 size = ExactGlassButtonGroupSize.MD,
@@ -668,6 +627,7 @@ private fun DetailTopBar(
                 )
             }
             ExactLiquidGlassMenuButtonGroup(
+                useOverlayHost = true,
                 iconRes = R.drawable.call_more,
                 contentDescriptionText = "演示选项",
                 size = ExactGlassButtonGroupSize.MD,
@@ -824,20 +784,18 @@ private fun GalleryHomeScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(query, categoryIndex) { listState.scrollToItem(0) }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 4.dp, bottom = bottomInset),
+        modifier = Modifier.fillMaxSize().padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Real Liquid Glass Search Input with AGSL clear droplet!
         ExactLiquidGlassInput(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = "搜索组件，如 Button / Input / Switch",
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = "搜索组件",
             size = ExactGlassInputSize.MD,
             clearable = true,
             start = {
@@ -855,39 +813,21 @@ private fun GalleryHomeScreen(
             options = categories.map { ExactGlassTabOption(it.label) },
             selectedIndex = categoryIndex,
             onSelect = onCategoryChange,
+            modifier = Modifier.padding(horizontal = 16.dp),
             size = ExactGlassTabsSize.SM,
         )
 
-        // Responsive 2-column (or 1-column on narrow screens) Glass Card gallery
-        if (matches.isEmpty()) {
-            ExactLiquidGlassCard(cornerRadius = 24.dp, contentPadding = PaddingValues(24.dp)) {
-                Text("未找到匹配的组件", color = GlassInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                Text("试试清空搜索词或切换到「全部」分类", color = GlassMuted, fontSize = 12.5.sp)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomInset),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (matches.isEmpty()) item {
+                Text("未找到匹配的组件", Modifier.padding(16.dp), color = GlassMuted, fontSize = 14.sp)
             }
-        } else {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 320.dp) 2 else 1
-                val rows = matches.chunked(columns)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    rows.forEach { rowItems ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            rowItems.forEach { sample ->
-                                ComponentGalleryTile(
-                                    sample = sample,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onOpenSample(sample) },
-                                )
-                            }
-                            if (rowItems.size < columns) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
+            items(matches, key = { it.id }) { sample ->
+                ComponentGalleryTile(sample, Modifier.fillMaxWidth()) { onOpenSample(sample) }
             }
         }
     }
@@ -900,7 +840,9 @@ private fun ComponentGalleryTile(
     onClick: () -> Unit,
 ) {
     val dark = glassIsDark
-    val tileAccent = if (dark && sample.accentColor.luminance() < 0.15f) Color(0xffe5e7eb) else sample.accentColor
+    val shape = RoundedCornerShape(22.dp)
+    val paper = if (dark) Color(0xff242833) else Color.White
+    val opacity = resolveGlassSurfaceAlpha(.92f).coerceAtLeast(.66f)
     val vibrate = rememberGlassHaptic()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -910,84 +852,25 @@ private fun ComponentGalleryTile(
         label = "gallery-tile-press",
     )
 
-    ExactLiquidGlassCard(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    vibrate()
-                    onClick()
-                },
-            ),
-        cornerRadius = 24.dp,
-        blur = 3.dp,
-        contentPadding = PaddingValues(15.dp),
+    Row(
+        modifier.graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }.clip(shape)
+            .background(Brush.verticalGradient(listOf(paper.copy(opacity), paper.copy(opacity * .85f))))
+            .border(1.dp, Color.White.copy(if (dark) .12f else .85f), shape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                vibrate()
+                onClick()
+            }.padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(tileAccent.copy(alpha = if (dark) 0.22f else 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(sample.iconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    colorFilter = ColorFilter.tint(tileAccent),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(GlassInk.copy(alpha = if (dark) 0.10f else 0.06f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    text = sample.category.label,
-                    color = GlassMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = sample.shortTitle,
-            color = GlassInk,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = sample.englishName,
-            color = tileAccent,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(5.dp))
-        Text(
-            text = sample.tagline,
-            color = GlassMuted,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(sample.shortTitle, Modifier.weight(1f), color = GlassInk, fontSize = 16.sp,
+            lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+        Text(sample.englishName, Modifier.weight(.85f), color = GlassSecondary,
+            fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 

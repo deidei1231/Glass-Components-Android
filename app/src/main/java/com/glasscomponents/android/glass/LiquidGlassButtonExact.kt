@@ -2,6 +2,7 @@ package com.glasscomponents.android.glass
 
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
@@ -176,6 +177,7 @@ internal fun ExactLiquidGlassButton(
     pull: Boolean = true,
     enabled: Boolean = true,
     label: String? = null,
+    clearContentColor: Color? = null,
 ) {
     val dark = glassIsDark
     val clear = material == LiquidGlassMaterial.CLEAR
@@ -190,6 +192,7 @@ internal fun ExactLiquidGlassButton(
     }
     val fgColor = when {
         !enabled -> if (dark) Color(0xff8e8e93) else Color(0xff75757b)
+        clear && clearContentColor != null -> clearContentColor
         clear -> if (glassColor.luminance() > 0.5f) Color(0xff171717) else Color.White
         else -> tintedContentColor
     }
@@ -771,10 +774,10 @@ internal object LiquidGlassExactLensApi33 {
         }
     """
 
-    fun createShader(): RuntimeShader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
+    fun createShader(): Shader? = runCatching { RuntimeShader(SHADER) }.getOrNull()
 
     fun createEffect(
-        shader: RuntimeShader,
+        shader: Shader,
         canvasW: Float,
         canvasH: Float,
         centerX: Float,
@@ -804,6 +807,7 @@ internal object LiquidGlassExactLensApi33 {
         magnification: Float = 0f,
         unitOverride: Float? = null,
     ) = runCatching {
+        shader as RuntimeShader
         val hPx = max(halfH * 2f, 2f)
         val unit = unitOverride ?: (hPx / 120f)
         val dPx = 1f / max(unit, 1e-3f)
